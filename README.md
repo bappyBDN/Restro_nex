@@ -89,8 +89,11 @@ The image builds the React app, then FastAPI serves the API and the frontend fro
 ### Render
 Render runs a **Dockerfile**, not docker-compose. `render.yaml` points Render at the same Dockerfile.
 1. Render dashboard → **New → Blueprint** → connect `bappyBDN/Restro_nex` → Apply.
-2. Fill in the secret values: `DATABASE_URL` (Neon connection string), `PUBLIC_APP_URL` and `CORS_ORIGINS` (your `https://<name>.onrender.com` URL), and SMTP details if you have them. `JWT_SECRET` is generated automatically.
+2. Fill in `DATABASE_URL` (Neon connection string) and SMTP details if you have them. `JWT_SECRET` is generated automatically. The blueprint sets `PUBLIC_APP_URL` and `CORS_ORIGINS` to `https://restro-nex.onrender.com`; change both if you use a different domain.
 3. For the first deploy only, set `SEED_DEMO=true` to load the demo restaurant, then set it back to `false`.
-4. After the first deploy, set `PUBLIC_APP_URL` to the final URL and redeploy, so the table QR codes point at it.
+4. For an existing service, confirm `PUBLIC_APP_URL=https://restro-nex.onrender.com` in Render's Environment tab and deploy the updated code. If this setting is missing or still points to localhost, the backend uses Render's automatic `RENDER_EXTERNAL_URL`. An explicit public/custom domain takes precedence.
+5. Open **Tables → Print QR codes** after deployment and reprint any stickers containing localhost. Existing table tokens are preserved; there is no need to rotate QR codes. Scan a new code on your phone to confirm it opens the deployed `/m/...` guest menu.
+
+URL regression checks (no running database needed): `cd backend` then `python -m unittest discover -s tests -p test_public_url.py -v`.
 
 Notes: the free plan sleeps when idle, which pauses the background worker (task escalation, email delivery). Use Starter or higher for a restaurant in service.

@@ -131,7 +131,7 @@ export function QrModal({ tables, onClose }) {
           <div key={t.id} className="qr-card">
             <div style={{ fontWeight: 700, fontSize: 18 }}>{me.tenant.name}</div>
             <div className="small muted" style={{ marginBottom: 8 }}>Scan to order · স্ক্যান করে অর্ডার দিন</div>
-            <QRCodeSVG value={t.qr_url} size={150} level="M" fgColor="#2E1065" />
+            <QRCodeSVG value={t.qr_url} size={150} level="M" fgColor="#163d32" marginSize={4} />
             <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>Table {t.code}</div>
             <div className="small muted" style={{ wordBreak: "break-all" }}>{t.qr_url}</div>
           </div>))}

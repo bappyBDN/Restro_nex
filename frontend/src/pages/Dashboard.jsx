@@ -11,7 +11,7 @@ const PIPE = [["new", "New", "var(--info)"], ["preparing", "Preparing", "#d39a3a
 const CHANNEL = { POS: "Dine-in", QR: "QR", TAKEAWAY: "Takeaway", DELIVERY: "Delivery" };
 
 export default function Dashboard() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const { data: d, error, loading } = useData(() => get("/dashboard/overview"), [], { poll: 30000 });
   if (loading) return <Loading />;
   if (error) return <ErrorBox error={error} />;
@@ -23,7 +23,7 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHead title="Overview" sub={`${new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dhaka" })} · refreshes every 30 seconds`}>
+      <PageHead title={`Welcome back, ${me.user.name.split(" ")[0]}`} sub="Here's how your restaurant is doing today. Let's make it a great service.">
         {can("reports.sales") && <Link className="btn" to="/app/sales">View analytics</Link>}
         {can("pos.use") && <Link className="btn pri" to="/app/pos">New order</Link>}
       </PageHead>

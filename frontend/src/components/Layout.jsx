@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useLang } from "../lib/i18n";
 import { Icon, Loading, useNow } from "./ui";
@@ -41,6 +41,28 @@ export default function Layout() {
   const [online, setOnline] = useState(navigator.onLine);
   const now = useNow(30000);
   const nav = useNavigate();
+  const location = useLocation();
+  const menuButton = useRef(null);
+  const sidebar = useRef(null);
+  const current = NAV.find((n) => n.to === location.pathname);
+  useEffect(() => { setMnav(false); }, [location.pathname]);
+  useEffect(() => {
+    if (!mnav) return;
+    sidebar.current?.querySelector("a")?.focus();
+    const keydown = (e) => {
+      if (e.key === "Escape") { setMnav(false); menuButton.current?.focus(); }
+      if (e.key === "Tab") {
+        const nodes = sidebar.current?.querySelectorAll("a, button");
+        const first = nodes?.[0], last = nodes?.[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      }
+    };
+    const resize = () => { if (window.innerWidth > 760) setMnav(false); };
+    window.addEventListener("keydown", keydown);
+    window.addEventListener("resize", resize);
+    return () => { window.removeEventListener("keydown", keydown); window.removeEventListener("resize", resize); };
+  }, [mnav]);
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
     window.addEventListener("online", on);
@@ -51,11 +73,13 @@ export default function Layout() {
 
   return (
     <div className={`app ${collapsed ? "collapsed" : ""} ${mnav ? "mnav" : ""}`}>
-      <aside className="side" onClick={(e) => e.target.closest("a") && setMnav(false)}>
+      {mnav && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => { setMnav(false); menuButton.current?.focus(); }} />}
+      <aside ref={sidebar} id="primary-navigation" className="side" aria-label="Restaurant workspace" onClick={(e) => e.target.closest("a") && setMnav(false)}>
         <div className="brand"><div className="logo">R</div><div><b>RestoNex</b><small>{me.branch.name}</small></div></div>
-        <nav className="nav">
+        <button className="mobile-nav-close" onClick={() => { setMnav(false); menuButton.current?.focus(); }} aria-label="Close navigation">×</button>
+        <nav className="nav" aria-label="Main navigation">
           {visibleNav(canAny).map((n, i) => n.g ? <div key={i} className="grp">{t(n.g)}</div> : (
-            <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? "on" : "")}>
+            <NavLink key={n.to} to={n.to} title={t(n.k)} aria-label={t(n.k)} className={({ isActive }) => (isActive ? "on" : "")}>
               <Icon k={n.i} /><span>{t(n.k)}</span>
             </NavLink>
           ))}
@@ -71,12 +95,12 @@ export default function Layout() {
       </aside>
       <div className="main">
         <header className="top">
-          <button className="burger" aria-label="Menu" onClick={() => (window.innerWidth <= 760 ? setMnav(!mnav) : setCollapsed(!collapsed))}>
+          <button ref={menuButton} className="burger" aria-label="Toggle navigation" aria-controls="primary-navigation" aria-expanded={window.innerWidth <= 760 ? mnav : !collapsed} onClick={() => (window.innerWidth <= 760 ? setMnav(!mnav) : setCollapsed(!collapsed))}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
-          <span style={{ fontWeight: 600 }}>{me.tenant.name}</span><span className="muted branch-name" style={{ fontSize: 13 }}>{me.branch.name}</span>
+          <div className="workspace-title"><span>{me.tenant.name}</span><small>{current ? t(current.k) : me.branch.name}</small></div>
           <div className="sp" />
-          {!online && <span className="pill off"><span className="dot" />Offline</span>}
+          <span className={`pill connection ${online ? "ok" : "off"}`}><span className="dot" />{online ? "Online" : "Offline"}</span>
           <button className="lang-btn" onClick={() => setLang(lang === "en" ? "bn" : "en")}>{lang === "en" ? "বাংলা" : "English"}</button>
           <span className="small muted num" id="clock">
             {new Date(now).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" })}

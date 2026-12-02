@@ -16,9 +16,9 @@ services:
       - key: JWT_SECRET
         generateValue: true  # Render creates a long random secret
       - key: PUBLIC_APP_URL
-        sync: false          # e.g. https://restonex.onrender.com  (used in table QR links)
+        value: https://restro-nex.onrender.com
       - key: CORS_ORIGINS
-        sync: false          # same URL as PUBLIC_APP_URL
+        value: https://restro-nex.onrender.com
       - key: OTP_DEV_MODE
         value: "true"        # set to "false" once SMTP / WhatsApp delivery is connected
       - key: SEED_DEMO
