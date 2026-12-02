@@ -18,11 +18,11 @@ export default function Signup() {
     } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   };
   return (
-    <div className="auth">
+    <div className="lg2">
       <AuthSide />
-      <main className="auth-main" style={{ maxWidth: 600 }}>
-        <h1>Create your restaurant</h1>
-        <p className="sub" style={{ marginBottom: 24 }}>We set up roles, kitchen stations, menu categories, a rewards card and customer emails. You'll add dishes next.</p>
+      <main className="lg2-main"><div className="lg2-form-wrap" style={{ marginTop: 0 }}>
+        <h2 className="lg2-title">Create your restaurant</h2>
+        <p className="lg2-sub">We set up roles, kitchen stations, menu categories, a rewards card and customer emails. You'll add dishes next.</p>
         <form onSubmit={submit}>
           <div className="form-grid">
             <label className="field">Restaurant name<input value={f.restaurant} onChange={set("restaurant")} required placeholder="e.g. Kacchi Bhai" /></label>
@@ -35,10 +35,10 @@ export default function Signup() {
             <label className="field">Approval PIN<input value={f.pin} onChange={set("pin")} pattern="\d{4,6}" inputMode="numeric" placeholder="4–6 digits" /><div className="hint">Used to approve voids and large discounts</div></label>
           </div>
           {err && <div className="errbox" style={{ marginBottom: 16 }}>{err}</div>}
-          <button className="btn pri lg block" disabled={busy}>{busy ? "Setting up…" : "Create restaurant"}</button>
+          <button className="lg2-submit" disabled={busy}>{busy ? "Setting up…" : "Create restaurant"}</button>
         </form>
-        <p className="small muted" style={{ marginTop: 16 }}>Already have an account? <Link to="/login">Sign in</Link></p>
-      </main>
+        <p className="lg2-signup">Already have an account? <Link to="/login">Sign in</Link></p>
+      </div></main>
     </div>
   );
 }

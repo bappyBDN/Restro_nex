@@ -28,9 +28,9 @@ export function AuthProvider({ children }) {
     refresh();
   }, [refresh, logout]);
 
-  const login = async (email, password) => {
+  const login = async (email, password, remember = true) => {
     const r = await post("/auth/login", { email, password }, { auth: false });
-    setToken(r.token);
+    setToken(r.token, remember);
     setMe(r.me);
     return r.me;
   };
