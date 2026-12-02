@@ -77,3 +77,20 @@ Shared components live in `components/ui.jsx`: `PageHead`, `Kpi`, `Status`, `Thu
 - PostgreSQL RLS and PII encryption at rest (isolation is enforced in the application layer); delivery-app connectors; CCTV (P3); table-release forecasting; SaaS billing.
 - VAT rates and the Mushak format are sample configuration. Confirm them with a VAT adviser before claiming NBR compliance.
 - Real-time uses polling (KDS 4s, waiter 5s, guest 8s), not WebSockets.
+
+## Deploy
+
+### Docker (local)
+```bash
+docker compose up --build        # http://localhost:8000 — uses backend/.env for DATABASE_URL etc.
+```
+The image builds the React app, then FastAPI serves the API and the frontend from one container. On start, `backend/start.sh` runs `alembic upgrade head`, seeds the demo if `SEED_DEMO=true`, and then starts uvicorn on `$PORT`.
+
+### Render
+Render runs a **Dockerfile**, not docker-compose. `render.yaml` points Render at the same Dockerfile.
+1. Render dashboard → **New → Blueprint** → connect `bappyBDN/Restro_nex` → Apply.
+2. Fill in the secret values: `DATABASE_URL` (Neon connection string), `PUBLIC_APP_URL` and `CORS_ORIGINS` (your `https://<name>.onrender.com` URL), and SMTP details if you have them. `JWT_SECRET` is generated automatically.
+3. For the first deploy only, set `SEED_DEMO=true` to load the demo restaurant, then set it back to `false`.
+4. After the first deploy, set `PUBLIC_APP_URL` to the final URL and redeploy, so the table QR codes point at it.
+
+Notes: the free plan sleeps when idle, which pauses the background worker (task escalation, email delivery). Use Starter or higher for a restaurant in service.
