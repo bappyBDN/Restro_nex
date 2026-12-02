@@ -1,0 +1,19 @@
+# Local run of the production image:  docker compose up --build   →  http://localhost:8000
+# Uses the database in backend/.env (your Neon DATABASE_URL). Render builds the same Dockerfile (see render.yaml).
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: restonex:latest
+    container_name: restonex
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: "8000"
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:8000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000}
+      SEED_DEMO: ${SEED_DEMO:-false}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

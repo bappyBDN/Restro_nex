@@ -1,0 +1,35 @@
+# Render Blueprint: New → Blueprint → select this repo. Render builds the root Dockerfile.
+# Secrets marked `sync: false` are entered in the Render dashboard (never committed).
+services:
+  - type: web
+    name: restonex
+    runtime: docker
+    plan: starter            # free plan also works, but it sleeps when idle and stops the background worker
+    region: singapore        # closest to the Neon database (ap-southeast-1)
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # paste your Neon connection string
+      - key: JWT_SECRET
+        generateValue: true  # Render creates a long random secret
+      - key: PUBLIC_APP_URL
+        sync: false          # e.g. https://restonex.onrender.com  (used in table QR links)
+      - key: CORS_ORIGINS
+        sync: false          # same URL as PUBLIC_APP_URL
+      - key: OTP_DEV_MODE
+        value: "true"        # set to "false" once SMTP / WhatsApp delivery is connected
+      - key: SEED_DEMO
+        value: "false"       # "true" on the first deploy to load the Spice Garden demo
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        value: RestoNex <no-reply@restonex.app>
