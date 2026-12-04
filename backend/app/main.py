@@ -78,6 +78,8 @@ if DIST.exists():
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            return JSONResponse(status_code=404, content={"error": {"code": "NOT_FOUND", "message": "Unknown API endpoint"}})
         target = DIST / full_path
         if full_path and target.is_file():
             return FileResponse(target)
