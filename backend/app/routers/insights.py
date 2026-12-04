@@ -236,7 +236,7 @@ async def speak(body: SpeakIn, actor: Actor = Depends(require(USE)), db: Session
         except speech.TTSUnavailable as e:
             quota.release(db, usage, str(e)[:200], counted=False)
             raise ApiError(503, "TTS_UNAVAILABLE", "ভয়েস উত্তর এখন পাওয়া যাচ্ছে না; লেখা উত্তরটি সঠিক আছে। / Voice output is unavailable; the text answer is still valid.")
-        # Azure neural TTS ≈ $16 per 1M characters; HF inference is billed by your HF plan
+        # Azure neural TTS ≈ $16 per 1M characters; edge-tts and gTTS are free
         quota.complete(db, usage, provider=engine.split(":")[0], model=engine, tts_chars=len(spoken),
                        cost_micro_usd=len(spoken) * 16 if engine.startswith("azure") else 0)
     return Response(content=audio, media_type=ctype, headers={"Cache-Control": "private, max-age=3600", "X-TTS-Engine": engine})

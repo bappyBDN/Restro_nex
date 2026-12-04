@@ -520,7 +520,7 @@ def r_tables(r, env, d, P, lang):
     free = [c for a in d["areas"] for c in a["available"]]
     codes = ", ".join(free[:12])
     r.say(f"এখন {num(d['available_tables'], lang)}টি টেবিল খালি" + (f" ({codes})" if codes else "") +
-          f", {num(d['occupied_tables'], lang)}টি ব্যস্ত, {num(d['reserved_tables'], lang)}টি রিজার্ভড। মোট {num(d['tables'], lang)}টি টেবিলে "
+          f", {num(d['occupied_tables'], lang)}টি ব্যস্ত, " + (f"{num(d['reserved_tables'], lang)}টি রিজার্ভড।" if d['reserved_tables'] else "কোনো টেবিল রিজার্ভড নেই।") + f" মোট {num(d['tables'], lang)}টি টেবিলে "
           f"{num(d['total_seats'], lang)}টি আসন; এখন খালি আসন {num(d['available_seats'], lang)}টি।",
           f"{d['available_tables']} tables are free right now" + (f" ({codes})" if codes else "") +
           f", {d['occupied_tables']} occupied and {d['reserved_tables']} reserved. {d['tables']} tables with {d['total_seats']} seats; "

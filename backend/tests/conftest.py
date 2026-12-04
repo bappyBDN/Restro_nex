@@ -33,5 +33,6 @@ if _LIVE_URL and "_ai_test" not in _LIVE_URL:
         os.environ["DATABASE_URL"] = f"{m.group(1)}{TEST_DB}{m.group(3)}"
 os.environ["RUN_WORKER"] = "false"
 os.environ["OTP_DEV_MODE"] = "true"
+os.environ["TTS_ENGINES"] = ""  # tests never call real voice services
 for k in ("DEEPSEEK_API_KEY", "GROQ_API_KEYS", "HF_TOKEN", "AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION", "SMTP_HOST"):
     os.environ[k] = ""

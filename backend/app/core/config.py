@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     HF_TOKEN: str = ""
     # Hugging Face TTS is opt-in: facebook/mms-tts-* is CC-BY-NC (non-commercial) and is not served by HF inference providers
     HF_TTS_ENABLED: bool = False
+    # text-to-speech engine order; edge and gtts need no key (free, unofficial endpoints)
+    TTS_ENGINES: str = "azure,edge,gtts"
+    EDGE_TTS_VOICE_BN: str = "bn-BD-NabanitaNeural"
+    EDGE_TTS_VOICE_EN: str = "en-US-AriaNeural"
     HF_TTS_MODEL_BN: str = "facebook/mms-tts-ben"
     HF_TTS_MODEL_EN: str = "facebook/mms-tts-eng"
     HF_INFERENCE_URL: str = "https://router.huggingface.co/hf-inference/models"

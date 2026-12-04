@@ -583,3 +583,31 @@ def test_templates_pass_their_own_validation(env):
             e = run_tool(ctx_l, name, args)
             ok, bad = check(render(e, lang)["text"], [e])
             assert ok, (name, lang, bad, render(e, lang)["text"][:200])
+
+
+def test_tts_engine_order_and_fallback(monkeypatch):
+    """Voice engines are tried in TTS_ENGINES order; a failing engine falls through to the next one."""
+    import asyncio
+    from app.ai import speech
+    from app.core.config import settings
+    calls = []
+
+    async def edge_down(text, lang, rate):
+        calls.append("edge")
+        raise speech.TTSUnavailable("edge offline")
+
+    async def gtts_ok(text, lang, rate):
+        calls.append("gtts")
+        return b"ID3audio", "audio/mpeg", "gtts"
+    monkeypatch.setattr(settings, "TTS_ENGINES", "azure,edge,gtts")
+    monkeypatch.setattr(speech, "_edge", edge_down)
+    monkeypatch.setattr(speech, "_gtts", gtts_ok)
+    assert speech.configured() == ["edge", "gtts"]  # azure skipped: no key
+    audio, ctype, engine = asyncio.run(speech.synthesize("আজ বিক্রি ভালো", "bn"))
+    assert calls == ["edge", "gtts"] and engine == "gtts" and ctype == "audio/mpeg" and audio
+    monkeypatch.setattr(settings, "TTS_ENGINES", "")
+    try:
+        asyncio.run(speech.synthesize("x", "bn"))
+        raise AssertionError("expected TTSUnavailable")
+    except speech.TTSUnavailable:
+        pass
