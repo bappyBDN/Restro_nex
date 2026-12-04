@@ -17,7 +17,7 @@ export default function Landing() {
     <div className="site">
       <header className="snav"><div className="wrap">
         <Link to="/" className="site-brand" aria-label="RestoNex home"><div className="logo">R</div><span>RestoNex<span className="brand-period">.</span></span></Link>
-        <nav className="links"><a href="#features">Product</a><a href="#pricing">Pricing</a></nav>
+        <nav className="links"><a href="#features">Product</a></nav>
         <Link className="btn ghost" to="/login">Sign in</Link><Link className="btn pri" to="/signup">Get started</Link>
       </div></header>
       <section className="hero-s"><div className="wrap hero-grid">
@@ -41,16 +41,6 @@ export default function Landing() {
         <h2 className="t">Everything behind a great service.</h2>
         <p className="st">A clearer day for you. A smoother shift for your team. A better experience for every guest.</p>
         <div className="grid g4">{FEATURES.map(([h, d], i) => <div key={h} className="feat"><span className="feature-icon"><Icon k={["guest", "pos", "kds", "waiter", "cust", "mail", "menu", "rep"][i]} s={23} /></span><h3>{h}</h3><p>{d}</p></div>)}</div>
-      </div></section>
-      <section className="sec" id="pricing"><div className="wrap">
-        <h2 className="t">Pricing</h2>
-        <p className="st">One monthly price per outlet. Payment-provider and SMS fees are passed through at cost.</p>
-        <div className="grid g3">{[["Starter", "৳2,500", ["POS, QR ordering and kitchen display", "Service tasks", "Cash, bKash and Bangla QR", "Daily revenue summary"]],
-          ["Growth", "৳3,500", ["Everything in Starter", "Rewards card and customer messages", "Inventory and recipes", "P&L and VAT register"], true],
-          ["Chain", "Custom", ["Multiple branches", "Central reporting", "API access", "Dedicated support"]]].map(([n, p, f, pop]) => (
-          <div key={n} className={`plan ${pop ? "pop" : ""}`}><h3>{n}</h3><div className="pr">{p}</div><div className="small muted">per outlet / month</div>
-            <ul>{f.map((x) => <li key={x}>{x}</li>)}</ul><Link className={`btn ${pop ? "pri" : ""}`} to="/signup">Get started</Link></div>))}</div>
-        <p className="small muted" style={{ marginTop: 16 }}>Illustrative prices.</p>
       </div></section>
       <footer className="foot"><div className="wrap">© {new Date().getFullYear()} RestoNex</div></footer>
     </div>
