@@ -37,7 +37,7 @@ const T = {
   bn: {
     title: "খবর নিন", sub: "আপনার ব্যবসার খবর, এখন আপনার মুখের কথায়।", copilot: "RestroNex AI Copilot",
     ask: "আপনার ব্যবসা সম্পর্কে কী জানতে চান?", placeholder: "প্রশ্ন লিখুন, যেমন: আজকে মোট কত টাকার বিক্রি হয়েছে?",
-    send: "জিজ্ঞেস করুন", tap: "কথা বলতে চাপুন", listening: "শুনছি… শেষ হলে আবার চাপুন", transcribing: "আপনার কথা লেখায় রূপান্তর হচ্ছে…",
+    send: "জিজ্ঞেস করুন", tap: "কথা বলতে চাপুন", listening: "শুনছি… বলা শেষ হলে একটু থামুন", transcribing: "আপনার কথা লেখায় রূপান্তর হচ্ছে…",
     retrieving: "ডেটাবেজ থেকে তথ্য আনা হচ্ছে…", generating: "উত্তর তৈরি হচ্ছে…", speaking: "উত্তর শোনানো হচ্ছে",
     heard: "শুনে যা পেয়েছি, প্রয়োজনে ঠিক করে পাঠান", verified: "রেস্টুরেন্টের ডেটাবেজ থেকে যাচাইকৃত", partial: "আংশিক হিসাব",
     empty: "রেকর্ড নেই", unsupported: "এই তথ্য সমর্থিত নয়", denied: "অনুমতি নেই", unavailable: "AI সেবা বন্ধ", error: "ত্রুটি",
@@ -50,11 +50,16 @@ const T = {
     aiReady: "AI প্রস্তুত", aiDirect: "সরাসরি উত্তর চালু · AI কী সেট করা হয়নি", micOff: "ভয়েসের জন্য Groq কী প্রয়োজন",
     micDenied: "মাইক্রোফোন ব্যবহারের অনুমতি পাওয়া যায়নি। লিখে প্রশ্ন করুন।", usage: "আজ ব্যবহার", allBranches: "সব শাখা",
     table: "টেবিল", chart: "চার্ট", voiceNA: "এই ব্রাউজারে বাংলা ভয়েস পাওয়া যায়নি; লেখা উত্তরটি সঠিক আছে।",
+    stepHear: "আপনার কথা লেখা হচ্ছে", stepUnderstand: "প্রশ্ন বোঝা হচ্ছে", stepData: "ডেটাবেজ থেকে তথ্য আনা হচ্ছে",
+    stepVerify: "সংখ্যা যাচাই করা হচ্ছে", voicing: "ভয়েস উত্তর তৈরি হচ্ছে…", voiceOn: "ভয়েস উত্তর চালু", voiceOff: "ভয়েস উত্তর বন্ধ",
+    hearing: "শুনে লেখা হচ্ছে…", tapPlay: "ব্রাউজার স্বয়ংক্রিয় শব্দ আটকে দিয়েছে — শুনতে \"শুনুন\" চাপুন।",
+    noSpeech: "কোনো কথা শোনা যায়নি। মাইকের কাছে আবার বলুন।",
+    hint: "মাইক চাপুন ও প্রশ্ন বলুন। থামলেই প্রশ্ন পাঠানো হবে, উত্তর লেখায় ও ভয়েসে পাবেন।",
   },
   en: {
     title: "Business Insights", sub: "Your business news, now at the sound of your voice.", copilot: "RestroNex AI Copilot",
     ask: "What would you like to know about your business?", placeholder: "Type a question, e.g. How much did we sell today?",
-    send: "Ask", tap: "Tap to speak", listening: "Listening… tap again when done", transcribing: "Turning your voice into text…",
+    send: "Ask", tap: "Tap to speak", listening: "Listening… pause when you are done", transcribing: "Turning your voice into text…",
     retrieving: "Retrieving data from your database…", generating: "Preparing the answer…", speaking: "Speaking the answer",
     heard: "Here is what I heard; edit if needed, then send", verified: "Verified from restaurant database", partial: "Partial figure",
     empty: "No records", unsupported: "Not supported", denied: "No permission", unavailable: "AI unavailable", error: "Error",
@@ -67,6 +72,11 @@ const T = {
     aiReady: "AI ready", aiDirect: "Direct answers on · AI keys not set", micOff: "Voice needs a Groq key",
     micDenied: "Microphone permission was denied. You can type your question.", usage: "Used today", allBranches: "All branches",
     table: "Table", chart: "Chart", voiceNA: "No Bangla voice in this browser; the text answer is still correct.",
+    stepHear: "Turning your voice into text", stepUnderstand: "Understanding the question", stepData: "Retrieving data from your database",
+    stepVerify: "Verifying the figures", voicing: "Preparing the voice answer…", voiceOn: "Voice answers on", voiceOff: "Voice answers off",
+    hearing: "Writing down what you said…", tapPlay: "The browser blocked autoplay — press Play to listen.",
+    noSpeech: "No speech was heard. Please try again closer to the mic.",
+    hint: "Tap the mic and ask. When you pause, the question is sent and the answer is shown and spoken.",
   },
 };
 
@@ -86,19 +96,26 @@ export default function Insights() {
   const [convId, setConvId] = useState(null);
   const [msgs, setMsgs] = useState([]);
   const [q, setQ] = useState("");
-  const [phase, setPhase] = useState("idle"); // idle listening transcribing retrieving generating speaking error
-  const [heard, setHeard] = useState(false);
-  const [muted, setMuted] = useState(localStorage.getItem("rnx_ai_muted") === "1");
+  // idle · listening · transcribing · thinking · voicing (fetching audio) · speaking
+  const [phase, setPhase] = useState("idle");
+  const [stage, setStage] = useState(0); // loading steps while thinking: 0 understand · 1 data · 2 verify
+  const [fromVoice, setFromVoice] = useState(false);
+  // voice answers default ON; a new key so an old "muted" setting does not silently disable them
+  const [voiceOn, setVoiceOn] = useState(localStorage.getItem("rnx_ai_voice") !== "0");
   const [rate, setRate] = useState(Number(localStorage.getItem("rnx_ai_rate") || 1));
-  const voice = useVoice({ rate, muted, lang, toast, t, setPhase });
-  const rec = useRecorder({ onDone: transcribe, toast, t, setPhase });
+  const voice = useVoice({ rate, lang, toast, t, setPhase });
+  const askRef = useRef(null);
+  const busyRef = useRef(false);
+  const rec = useRecorder({ onDone: (blob, ms) => transcribeRef.current(blob, ms), toast, t, setPhase });
+  const transcribeRef = useRef(null);
   const endRef = useRef(null);
   const inputRef = useRef(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, phase]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, phase, stage]);
 
   async function transcribe(blob, ms) {
     setPhase("transcribing");
+    setFromVoice(true);
     const fd = new FormData();
     fd.append("audio", blob, `question.${blob.type.includes("mp4") ? "m4a" : "webm"}`);
     fd.append("language", lang);
@@ -108,27 +125,28 @@ export default function Insights() {
       const res = await fetch("/api/insights/transcribe", { method: "POST", body: fd, headers: { Authorization: `Bearer ${getToken()}` } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error?.message || "Transcription failed");
-      if (!data.text) throw new Error(lang === "bn" ? "কোনো কথা বোঝা যায়নি। আবার চেষ্টা করুন।" : "No speech was recognised. Please try again.");
-      setQ(data.text);
-      setHeard(true);
+      if (!data.text?.trim()) throw new Error(lang === "bn" ? "কোনো কথা বোঝা যায়নি। আবার চেষ্টা করুন।" : "No speech was recognised. Please try again.");
       setPhase("idle");
-      setTimeout(() => inputRef.current?.focus(), 50);
+      askRef.current(data.text.trim(), "voice");  // straight to the answer, no extra Enter needed
     } catch (e) {
       setPhase("idle");
+      setFromVoice(false);
       toast(e.message, "err");
     }
   }
+  transcribeRef.current = transcribe;
 
   const ask = useCallback(async (question, source = "text") => {
     const text = (question ?? q).trim();
-    if (!text || ["retrieving", "generating", "transcribing"].includes(phase)) return;
+    if (!text || busyRef.current) return;
+    busyRef.current = true;
     voice.stop();
     setQ("");
-    setHeard(false);
-    const local = { id: `u-${Date.now()}`, role: "user", text };
-    setMsgs((m) => [...m, local]);
-    setPhase("retrieving");
-    const gen = setTimeout(() => setPhase((p) => (p === "retrieving" ? "generating" : p)), 1400);
+    setFromVoice(source === "voice");
+    setMsgs((m) => [...m, { id: `u-${Date.now()}`, role: "user", text, voice: source === "voice" }]);
+    setPhase("thinking");
+    setStage(0);
+    const timers = [setTimeout(() => setStage(1), 700), setTimeout(() => setStage(2), 2400)];
     try {
       const r = await post("/insights/ask", { question: text, conversation_id: convId, branch: branch || null, language: lang,
         request_id: newKey().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40), source });
@@ -138,14 +156,20 @@ export default function Insights() {
       reloadConvs(true);
       reloadStatus(true);
       setPhase("idle");
-      if (!muted && r.answer) voice.speak(answer);
+      // a spoken question always gets a spoken answer; typed questions follow the voice toggle
+      if (r.answer && r.message_id && (source === "voice" || voiceOn)) voice.speak(answer);
     } catch (e) {
       setMsgs((m) => [...m, { id: `e-${Date.now()}`, role: "assistant", text: e.message, payload: { status: "error" } }]);
       setPhase("idle");
     } finally {
-      clearTimeout(gen);
+      timers.forEach(clearTimeout);
+      busyRef.current = false;
     }
-  }, [q, phase, convId, branch, lang, muted, voice, reloadConvs, reloadStatus]);
+  }, [q, convId, branch, lang, voiceOn, voice, reloadConvs, reloadStatus]);
+  askRef.current = ask;
+
+  // every user gesture that can lead to an answer unlocks audio playback (Safari / iOS / Chrome autoplay rules)
+  const askNow = (question, source) => { voice.unlock(); ask(question, source); };
 
   async function openConv(id) {
     voice.stop();
@@ -168,7 +192,7 @@ export default function Insights() {
 
   const ai = st?.ai;
   const sttOk = !!ai?.speech_to_text;
-  const busy = ["retrieving", "generating", "transcribing"].includes(phase);
+  const busy = phase === "thinking" || phase === "transcribing";
 
   return (
     <div className="ai-page">
@@ -205,9 +229,10 @@ export default function Insights() {
               </div>
             )}
             {msgs.map((m) => m.role === "user"
-              ? <div key={m.id} className="ai-q"><span>{m.text}</span></div>
+              ? <div key={m.id} className="ai-q">{m.voice && <MicGlyph />}<span>{m.text}</span></div>
               : <Answer key={m.id} m={m} t={t} lang={lang} voice={voice} toast={toast} onNew={newConv} />)}
-            {busy && phase !== "transcribing" && <div className="ai-working"><span className="spin" />{phase === "retrieving" ? t.retrieving : t.generating}</div>}
+            {phase === "transcribing" && <div className="ai-q pending"><MicGlyph /><span>{t.hearing}</span></div>}
+            {busy && <Steps t={t} phase={phase} stage={stage} voice={fromVoice} />}
             <div ref={endRef} />
           </div>
 
@@ -216,7 +241,7 @@ export default function Insights() {
               {msgs.length === 0 && <div className="lbl">{t.try}</div>}
               <div className="chips">
                 {st.suggestions.slice(0, msgs.length ? 4 : 10).map((s) => (
-                  <button key={s.bn} className="ai-chip" disabled={busy} onClick={() => ask(lang === "bn" ? s.bn : s.en, "suggestion")}>{lang === "bn" ? s.bn : s.en}</button>
+                  <button key={s.bn} className="ai-chip" disabled={busy} onClick={() => askNow(lang === "bn" ? s.bn : s.en, "suggestion")}>{lang === "bn" ? s.bn : s.en}</button>
                 ))}
               </div>
             </div>
@@ -225,36 +250,39 @@ export default function Insights() {
           <div className={`ai-composer ${phase}`}>
             <button type="button" className={`ai-mic ${rec.recording ? "rec" : ""}`} disabled={!sttOk || busy}
               title={sttOk ? t.tap : t.micOff} aria-label={rec.recording ? t.listening : t.tap} aria-pressed={rec.recording}
-              onClick={() => (rec.recording ? rec.stop() : rec.start())}>
+              onClick={() => { voice.unlock(); if (rec.recording) rec.stop(); else { voice.stop(); rec.start(); } }}>
               {rec.recording
                 ? <svg width="22" height="22" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>
                 : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" /></svg>}
             </button>
             <div className="ai-input">
-              {rec.recording || phase === "transcribing" || phase === "speaking"
-                ? <div className="ai-live">
-                    <Wave analyser={rec.recording ? rec.analyser : null} active={phase === "speaking"} />
+              {rec.recording || ["transcribing", "voicing", "speaking"].includes(phase)
+                ? <div className={`ai-live ${phase}`}>
+                    {phase === "voicing" || phase === "transcribing"
+                      ? <span className="spin" />
+                      : <Wave analyser={rec.recording ? rec.analyser : null} active={phase === "speaking"} />}
                     <span className="ai-live-l">{rec.recording ? `${t.listening} · ${bnOr(lang, Math.floor(rec.ms / 1000))}s / ${bnOr(lang, 30)}s`
-                      : phase === "transcribing" ? t.transcribing : t.speaking}</span>
-                    {phase === "speaking" && <button className="btn ghost sm" onClick={voice.stop}>{t.stop}</button>}
+                      : phase === "transcribing" ? t.transcribing : phase === "voicing" ? t.voicing : t.speaking}</span>
+                    {rec.recording && <button className="btn ghost sm" onClick={rec.stop}>{lang === "bn" ? "পাঠান" : "Send"}</button>}
+                    {(phase === "speaking" || phase === "voicing") && <button className="btn ghost sm" onClick={voice.stop}>{t.stop}</button>}
                   </div>
-                : <form onSubmit={(e) => { e.preventDefault(); ask(undefined, heard ? "voice" : "text"); }}>
-                    {heard && <div className="ai-heard">{t.heard}</div>}
+                : <form onSubmit={(e) => { e.preventDefault(); askNow(undefined, "text"); }}>
                     <input ref={inputRef} className="inp" value={q} maxLength={500} onChange={(e) => setQ(e.target.value)} placeholder={t.placeholder} aria-label={t.ask} disabled={busy} />
                   </form>}
             </div>
-            <button className="btn pri" disabled={!q.trim() || busy || rec.recording} onClick={() => ask(undefined, heard ? "voice" : "text")}>{t.send}</button>
+            <button className="btn pri" disabled={!q.trim() || busy || rec.recording} onClick={() => askNow(undefined, "text")}>{t.send}</button>
           </div>
           <div className="ai-voicebar">
-            <button className="btn ghost sm" onClick={() => { const v = !muted; setMuted(v); localStorage.setItem("rnx_ai_muted", v ? "1" : "0"); if (v) voice.stop(); }}>
-              {muted ? t.unmute : t.mute}
-            </button>
+            <label className="ai-switch">
+              <input type="checkbox" checked={voiceOn} onChange={(e) => { const v = e.target.checked; setVoiceOn(v); localStorage.setItem("rnx_ai_voice", v ? "1" : "0"); if (v) voice.unlock(); else voice.stop(); }} />
+              <i aria-hidden="true" />{voiceOn ? t.voiceOn : t.voiceOff}
+            </label>
             <label className="small muted">{t.speed}
               <select className="inp sm" value={rate} onChange={(e) => { setRate(Number(e.target.value)); localStorage.setItem("rnx_ai_rate", e.target.value); }}>
                 {[0.8, 0.9, 1, 1.15, 1.3].map((r) => <option key={r} value={r}>{r}×</option>)}
               </select>
             </label>
-            {!sttOk && <span className="small muted">{t.micOff}</span>}
+            {sttOk ? <span className="small muted ai-hint">{t.hint}</span> : <span className="small muted">{t.micOff}</span>}
           </div>
         </section>
 
@@ -371,7 +399,7 @@ function Answer({ m, t, lang, voice, toast, onNew }) {
         {m.text && !p.historical && (isPlaying
           ? <>{voice.paused ? <button className="btn ghost sm" onClick={voice.resume}>{t.play}</button> : <button className="btn ghost sm" onClick={voice.pause}>{t.pause}</button>}
               <button className="btn ghost sm" onClick={voice.stop}>{t.stop}</button></>
-          : <button className="btn ghost sm" onClick={() => voice.speak(m)}>{voice.played.has(m.id) ? t.replay : t.play}</button>)}
+          : <button className="btn ghost sm" onClick={() => { voice.unlock(); voice.speak(m); }}>{voice.played.has(m.id) ? t.replay : t.play}</button>)}
         <button className="btn ghost sm" onClick={() => navigator.clipboard.writeText(m.text).then(() => toast(t.copied))}>{t.copy}</button>
         {!p.historical && <button className="btn ghost sm" onClick={onNew}>{t.newq}</button>}
       </footer>
@@ -381,66 +409,138 @@ function Answer({ m, t, lang, voice, toast, onNew }) {
 
 /* ---------------------------------------------------------------- voice output */
 
-function useVoice({ rate, muted, lang, toast, t, setPhase }) {
-  const audio = useRef(null);
+// 44-byte silent WAV: played inside a tap so the browser allows the real answer audio later
+const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+
+function useVoice({ rate, lang, toast, t, setPhase }) {
+  const el = useRef(null);         // one reusable <audio>, unlocked by a user gesture
+  const unlocked = useRef(false);
+  const token = useRef(0);         // cancels a pending voice fetch when the user stops or asks again
+  const urlRef = useRef(null);
   const [current, setCurrent] = useState(null);
   const [paused, setPaused] = useState(false);
   const played = useRef(new Set());
 
-  const stop = useCallback(() => {
-    if (audio.current) { audio.current.pause(); audio.current.src = ""; audio.current = null; }
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+  const audio = () => {
+    if (!el.current) { el.current = new Audio(); el.current.preload = "auto"; }
+    return el.current;
+  };
+
+  const unlock = useCallback(() => {
+    if (unlocked.current) return;
+    unlocked.current = true;
+    const a = audio();
+    a.src = SILENT_WAV;
+    a.play().catch((e) => { if (e?.name === "NotAllowedError") unlocked.current = false; });
+    try { window.speechSynthesis?.getVoices(); } catch { /* voices load lazily */ }
+  }, []);
+
+  const release = () => { if (urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = null; } };
+
+  const finish = useCallback(() => {
     setCurrent(null);
     setPaused(false);
-    setPhase((p) => (p === "speaking" ? "idle" : p));
+    setPhase((p) => (p === "speaking" || p === "voicing" ? "idle" : p));
   }, [setPhase]);
 
-  const done = useCallback(() => { setCurrent(null); setPaused(false); setPhase((p) => (p === "speaking" ? "idle" : p)); }, [setPhase]);
+  const stop = useCallback(() => {
+    token.current += 1;
+    const a = el.current;
+    if (a) { a.onended = null; a.onerror = null; if (a.src !== SILENT_WAV) a.pause(); }  // never cut the unlock clip
+    release();
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    finish();
+  }, [finish]);
 
   const browserSpeak = useCallback((m) => {
     const synth = window.speechSynthesis;
     const al = m.payload?.language || lang;
-    const text = m.payload?.speech_text || m.text;
     const voices = synth ? synth.getVoices() : [];
     const v = voices.find((x) => x.lang?.toLowerCase().startsWith(al === "bn" ? "bn" : "en"));
-    if (!synth || (al === "bn" && !v)) { toast(t.voiceNA); done(); return; }
-    const u = new SpeechSynthesisUtterance(text);
+    if (!synth || (al === "bn" && !v)) { toast(t.voiceNA); finish(); return; }
+    const u = new SpeechSynthesisUtterance(m.payload?.speech_text || m.text);
     u.voice = v || null;
     u.lang = v?.lang || (al === "bn" ? "bn-BD" : "en-US");
     u.rate = rate;
-    u.onend = done;
-    u.onerror = done;
+    u.onstart = () => setPhase("speaking");
+    u.onend = finish;
+    u.onerror = finish;
     synth.speak(u);
-  }, [lang, rate, toast, t, done]);
+  }, [lang, rate, toast, t, finish, setPhase]);
 
   const speak = useCallback(async (m) => {
     stop();
     if (!m?.id || String(m.id).startsWith("e-")) return;
+    const my = ++token.current;
     played.current.add(m.id);
     setCurrent(m.id);
-    setPhase("speaking");
-    if (m.payload?.speech_available === false) { browserSpeak(m); return; }
+    setPhase("voicing");
+    let blob;
     try {
-      const res = await fetch("/api/insights/speak", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
-        body: JSON.stringify({ message_id: m.id, rate }) });
+      const res = await fetch("/api/insights/speak", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ message_id: m.id, rate }),
+      });
       if (!res.ok) throw new Error("tts");
-      const url = URL.createObjectURL(await res.blob());
-      const a = new Audio(url);
-      a.playbackRate = 1;
-      a.onended = () => { URL.revokeObjectURL(url); done(); };
-      a.onerror = done;
-      audio.current = a;
-      await a.play();
+      blob = await res.blob();
     } catch {
-      browserSpeak(m);  // server voice unavailable: the browser's own voice, from the same verified text
+      if (my === token.current) browserSpeak(m);  // server voice unavailable → the browser's own voice
+      return;
     }
-  }, [stop, browserSpeak, rate, setPhase, done]);
+    if (my !== token.current) return;  // stopped or replaced while the audio was being prepared
+    const a = audio();
+    release();
+    urlRef.current = URL.createObjectURL(blob);
+    a.onended = () => { release(); finish(); };
+    a.onerror = () => { release(); finish(); };
+    a.src = urlRef.current;
+    a.playbackRate = 1;
+    try {
+      await a.play();
+      if (my === token.current) setPhase("speaking");
+    } catch {
+      // autoplay blocked (no recent tap): keep the audio ready, the Play button starts it
+      if (my === token.current) { toast(t.tapPlay); finish(); }
+    }
+  }, [stop, browserSpeak, rate, setPhase, finish, toast, t]);
 
-  const pause = () => { if (audio.current) audio.current.pause(); else window.speechSynthesis?.pause(); setPaused(true); };
-  const resume = () => { if (audio.current) audio.current.play(); else window.speechSynthesis?.resume(); setPaused(false); };
+  const pause = () => { if (el.current && !el.current.paused) el.current.pause(); else window.speechSynthesis?.pause(); setPaused(true); };
+  const resume = () => { if (el.current?.src && el.current.paused) el.current.play(); else window.speechSynthesis?.resume(); setPaused(false); };
   useEffect(() => () => stop(), [stop]);
-  useEffect(() => { if (muted) stop(); }, [muted, stop]);
-  return { speak, stop, pause, resume, current, paused, played: played.current };
+  return { speak, stop, pause, resume, unlock, current, paused, played: played.current };
+}
+
+function MicGlyph() {
+  return (
+    <svg className="ai-q-mic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+    </svg>
+  );
+}
+
+/* Loading steps: what the copilot is doing right now, so the wait never looks frozen. */
+function Steps({ t, phase, stage, voice }) {
+  const steps = [];
+  if (voice) steps.push({ k: "hear", l: t.stepHear, s: phase === "transcribing" ? "on" : "done" });
+  const thinking = phase === "thinking";
+  [t.stepUnderstand, t.stepData, t.stepVerify].forEach((l, i) => {
+    steps.push({ k: `s${i}`, l, s: !thinking ? "todo" : stage > i ? "done" : stage === i ? "on" : "todo" });
+  });
+  return (
+    <div className="ai-steps" role="status" aria-live="polite">
+      <ol>
+        {steps.map((x) => (
+          <li key={x.k} className={x.s}>
+            <span className="dot">{x.s === "done"
+              ? <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12l5 5 9-10" /></svg>
+              : x.s === "on" ? <span className="spin" /> : null}</span>
+            {x.l}
+          </li>
+        ))}
+      </ol>
+      <div className="ai-steps-sk" aria-hidden="true"><i /><i /><i /></div>
+    </div>
+  );
 }
 
 /* ---------------------------------------------------------------- voice input */
@@ -478,19 +578,31 @@ function useRecorder({ onDone, toast, t, setPhase }) {
     an.fftSize = 256;
     ctx.createMediaStreamSource(stream).connect(an);
     const t0 = performance.now();
+    const buf = new Uint8Array(an.fftSize);
+    const vad = { spoke: false, lastLoud: t0, noise: 0.012 };
     mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     mr.onstop = () => {
       const dur = performance.now() - t0;
       const blob = new Blob(chunks, { type: (mr.mimeType || "audio/webm").split(";")[0] });
       cleanup();
-      if (dur < 600) { setPhase("idle"); return; }
+      // nothing said (or a mis-tap): do not send silence for transcription
+      if (dur < 600 || !vad.spoke) { setPhase("idle"); if (dur >= 600) toast(t.noSpeech); return; }
       onDone(blob, Math.min(dur, MAX_MS));
     };
     r.current = { mr, stream, ctx, timer: setInterval(() => {
-      const e = performance.now() - t0;
+      const now = performance.now();
+      const e = now - t0;
       setMs(e);
-      if (e >= MAX_MS && mr.state === "recording") mr.stop();
-    }, 200) };
+      // simple voice-activity detection: loudness vs. the room's background level
+      an.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      const rms = Math.sqrt(sum / buf.length);
+      if (e < 400) vad.noise = Math.max(vad.noise, rms);          // calibrate on the first moments
+      if (rms > Math.max(0.03, vad.noise * 2.2)) { vad.spoke = true; vad.lastLoud = now; }
+      const silentFor = now - vad.lastLoud;
+      if (mr.state === "recording" && (e >= MAX_MS || (vad.spoke && silentFor > 1400 && e > 1200) || (!vad.spoke && e > 8000))) mr.stop();
+    }, 100) };
     setMs(0);
     setAnalyser(an);
     setRecording(true);
