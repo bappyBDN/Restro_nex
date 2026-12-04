@@ -3,7 +3,7 @@ from .access import Permission, Role, RolePermission, StaffUser, StaffArea  # no
 from .catalog import (  # noqa: F401
     Station, MenuCategory, MenuTag, MenuItem, MenuItemTag, ItemVariant, ModifierGroup, ModifierOption, PriceChange, MenuImage,
 )
-from .floor import FloorArea, DiningTable, TableSession, GuestSession, ACTIVE_SESSION_STATES  # noqa: F401
+from .floor import FloorArea, DiningTable, TableSession, GuestSession, Reservation, ACTIVE_SESSION_STATES  # noqa: F401
 from .ordering import (  # noqa: F401
     Order, OrderItem, OrderItemModifier, OrderEvent, ServiceTask, ServiceTaskItem, TaskEvent,
 )

@@ -97,3 +97,11 @@ Render runs a **Dockerfile**, not docker-compose. `render.yaml` points Render at
 URL regression checks (no running database needed): `cd backend` then `python -m unittest discover -s tests -p test_public_url.py -v`.
 
 Notes: the free plan sleeps when idle, which pauses the background worker (task escalation, email delivery). Use Starter or higher for a restaurant in service.
+
+## Guest QR: seating & reservations
+The guest page (`/m/<table-code>`) has four tabs: **Menu**, **Seating**, **My order** and **Rewards**.
+
+- **Seating** shows each table as available, occupied or reserved, based on live table sessions and confirmed bookings. Guests never see bills or names.
+- **Guests request a booking:** date, time, party size, preferred table and contact details. Requests are checked against overlapping bookings (2-hour slot), opening hours (11:00–22:30), and the number of upcoming bookings per phone (at most 3). Tables with guests right now are skipped for bookings starting within two hours.
+- **Staff handle bookings** in **Tables → Reservations**: Confirm, Seat now (opens the table), No-show or Cancel, plus "New reservation" for phone bookings. Confirming or cancelling queues a WhatsApp message to the guest in the Mailbox.
+- **Rewards members** get their name and phone pre-filled. Reservation references are kept on the guest's phone, so they can check the status later.

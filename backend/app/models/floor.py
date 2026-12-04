@@ -73,3 +73,27 @@ class GuestSession(TenantMixin, Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Reservation(TenantMixin, Base):
+    """A table booking. Guests request from the QR page (REQUESTED); staff confirm, seat, cancel or mark no-show."""
+
+    __tablename__ = "reservations"
+    __table_args__ = (Index("ix_reservations_branch_time", "branch_id", "reserved_for"),)
+    id: Mapped[uuid.UUID] = uuid_pk()
+    branch_id: Mapped[uuid.UUID] = fk("branches.id", index=False)
+    table_id: Mapped[uuid.UUID | None] = fk("dining_tables.id", nullable=True, ondelete="SET NULL")
+    customer_id: Mapped[uuid.UUID | None] = fk("customers.id", nullable=True)
+    table_session_id: Mapped[uuid.UUID | None] = fk("table_sessions.id", nullable=True, index=False)
+    code: Mapped[str] = mapped_column(String(10), unique=True, nullable=False)  # reference shown to the guest
+    guest_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False)  # E.164 +8801XXXXXXXXX
+    guests: Mapped[int] = mapped_column(Integer, nullable=False)
+    reserved_for: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=120, nullable=False)
+    status: Mapped[str] = mapped_column(String(12), default="REQUESTED", nullable=False)  # REQUESTED CONFIRMED SEATED CANCELLED NO_SHOW
+    source: Mapped[str] = mapped_column(String(10), default="QR", nullable=False)  # QR | STAFF
+    note: Mapped[str | None] = mapped_column(String(200))
+    handled_by: Mapped[uuid.UUID | None] = fk("staff_users.id", nullable=True, index=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), default=utcnow, onupdate=utcnow, nullable=False)
