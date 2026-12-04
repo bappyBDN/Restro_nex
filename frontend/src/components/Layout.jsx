@@ -13,6 +13,7 @@ export const NAV = [
   { to: "/app/kitchen", k: "kitchen", i: "kds", p: ["kitchen.use"] },
   { to: "/app/orders", k: "orders", i: "orders", p: ["orders.view"] },
   { g: "g_grow" },
+  { to: "/app/insights", k: "insights", i: "ai", p: ["insights.use"] },
   { to: "/app/sales", k: "sales", i: "rep", p: ["reports.sales"] },
   { to: "/app/menu", k: "menu", i: "menu", p: ["menu.view"] },
   { to: "/app/customers", k: "customers", i: "cust", p: ["customers.view"] },

@@ -18,12 +18,13 @@ const Customers = lazy(() => import("./pages/Customers"));
 const Mailbox = lazy(() => import("./pages/Mailbox"));
 const Inventory = lazy(() => import("./pages/Inventory"));
 const Finance = lazy(() => import("./pages/Finance"));
+const Insights = lazy(() => import("./pages/Insights"));
 const Staff = lazy(() => import("./pages/Settings").then((m) => ({ default: () => <m.default initial="users" /> })));
 const Settings = lazy(() => import("./pages/Settings"));
 const GuestMenu = lazy(() => import("./pages/guest/GuestMenu"));
 
 const PAGES = { dashboard: Dashboard, sales: Sales, pos: Pos, orders: Orders, floor: Floor, waiter: Waiter, kitchen: Kitchen,
-  menu: Menu, customers: Customers, mailbox: Mailbox, inventory: Inventory, finance: Finance, staff: Staff, settings: Settings };
+  menu: Menu, customers: Customers, mailbox: Mailbox, inventory: Inventory, finance: Finance, insights: Insights, staff: Staff, settings: Settings };
 
 function Home() {
   const { me, canAny } = useAuth();

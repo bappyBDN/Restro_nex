@@ -14,3 +14,4 @@ from .customers import (  # noqa: F401
 from .marketing import Campaign, AutomationRule, Message  # noqa: F401
 from .inventory import Ingredient, RecipeLine, Supplier, Purchase, PurchaseLine, InventoryEntry  # noqa: F401
 from .finance import ExpenseCategory, Expense, AuditLog  # noqa: F401
+from .ai import AIConversation, AIMessage, AIUsage, AIQuotaCounter, AIToolCall  # noqa: F401

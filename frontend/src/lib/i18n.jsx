@@ -4,7 +4,7 @@ const DICT = {
   en: {
     dashboard: "Overview", sales: "Revenue & analytics", pos: "POS & billing", orders: "Orders", floor: "Tables",
     waiter: "Service tasks", kitchen: "Kitchen display", menu: "Menu", customers: "Customers", mailbox: "Mailbox",
-    inventory: "Inventory", finance: "Finance & VAT", staff: "Users", settings: "Settings",
+    inventory: "Inventory", finance: "Finance & VAT", insights: "Business Insights", staff: "Users", settings: "Settings",
     g_operate: "Operations", g_grow: "Business", g_back: "Back office", g_admin: "Admin",
     // guest
     search: "Search dishes…", popular: "Popular", view_cart: "View cart", add: "Add to cart", place: "Place order",
@@ -24,7 +24,7 @@ const DICT = {
   bn: {
     dashboard: "ড্যাশবোর্ড", sales: "বিক্রি ও আয়", pos: "পিওএস ও বিল", orders: "অর্ডার", floor: "ফ্লোর ও টেবিল",
     waiter: "ওয়েটার অ্যাপ", kitchen: "কিচেন ডিসপ্লে", menu: "মেনু", customers: "গ্রাহক ও লয়্যালটি", mailbox: "মেইলবক্স",
-    inventory: "স্টক", finance: "হিসাব ও ভ্যাট", staff: "স্টাফ ও রোল", settings: "সেটিংস",
+    inventory: "স্টক", finance: "হিসাব ও ভ্যাট", insights: "খবর নিন", staff: "স্টাফ ও রোল", settings: "সেটিংস",
     g_operate: "পরিচালনা", g_grow: "ব্যবসা বৃদ্ধি", g_back: "ব্যাক অফিস", g_admin: "অ্যাডমিন",
     search: "খাবার খুঁজুন…", popular: "জনপ্রিয়", view_cart: "কার্ট দেখুন", add: "কার্টে যোগ করুন", place: "অর্ডার দিন",
     required: "আবশ্যক", optional: "ঐচ্ছিক", note: "বিশেষ নির্দেশনা", your_order: "আপনার অর্ডার",

@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.db import engine
-from app.routers import (
+from app.routers import (insights, 
     auth, billing, customers, dashboard, finance, floor, inventory, mailbox, menu, orders, public, reservations, settings as settings_r, staff,
 )
 
@@ -60,7 +60,7 @@ async def integrity_error(_: Request, exc: IntegrityError):
                                                             "message": "That conflicts with existing data — refresh and try again"}})
 
 
-for r in (auth, staff, settings_r, menu, floor, orders, billing, public, reservations, customers, mailbox, inventory, finance, dashboard):
+for r in (auth, staff, settings_r, menu, floor, orders, billing, public, reservations, customers, mailbox, inventory, finance, dashboard, insights):
     app.include_router(r.router, prefix="/api")
 
 

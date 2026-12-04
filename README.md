@@ -105,3 +105,13 @@ The guest page (`/m/<table-code>`) has four tabs: **Menu**, **Seating**, **My or
 - **Guests request a booking:** date, time, party size, preferred table and contact details. Requests are checked against overlapping bookings (2-hour slot), opening hours (11:00–22:30), and the number of upcoming bookings per phone (at most 3). Tables with guests right now are skipped for bookings starting within two hours.
 - **Staff handle bookings** in **Tables → Reservations**: Confirm, Seat now (opens the table), No-show or Cancel, plus "New reservation" for phone bookings. Confirming or cancelling queues a WhatsApp message to the guest in the Mailbox.
 - **Rewards members** get their name and phone pre-filled. Reservation references are kept on the guest's phone, so they can check the status later.
+
+## খবর নিন · Business Insights (RestroNex AI Copilot)
+
+Owners (and accountants; managers without money figures) can ask business questions in Bangla or English, by voice or text, at
+**/app/insights**. Every figure is read from the restaurant's own database through a private MCP tool layer and is never generated
+by the LLM. See **[docs/AI_COPILOT.md](docs/AI_COPILOT.md)** for architecture, tools, metric definitions, security and deployment.
+
+Quick setup: add `DEEPSEEK_API_KEY` and `GROQ_API_KEYS` (and optionally `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION` for the
+Bangla voice) to `backend/.env` locally or to the Render dashboard. Run the AI test suite with `cd backend && python -m pytest`
+(it creates an isolated `<db>_ai_test` database; your live data is never touched).

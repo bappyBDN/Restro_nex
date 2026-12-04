@@ -35,6 +35,8 @@ PERMISSIONS: list[tuple[str, str, str]] = [
     ("staff.manage", "Admin", "Manage staff accounts and roles"),
     ("settings.manage", "Admin", "Change restaurant settings"),
     ("audit.view", "Admin", "See the audit log"),
+    ("insights.use", "AI Copilot", "Ask খবর নিন (Business Insights) about orders, tables, stock and customers"),
+    ("insights.financial", "AI Copilot", "See revenue, expense and profit figures in খবর নিন"),
 ]
 
 ALL = [p[0] for p in PERMISSIONS]
@@ -43,7 +45,7 @@ DEFAULT_ROLES: dict[str, dict] = {
     "owner": {"name": "Owner", "home": "dashboard", "desc": "Full access: profit, cash, menu, staff", "perms": ALL},
     "manager": {
         "name": "Manager", "home": "dashboard", "desc": "Runs the shift: approvals, floor, menu",
-        "perms": [p for p in ALL if p not in ("staff.manage", "settings.manage")],
+        "perms": [p for p in ALL if p not in ("staff.manage", "settings.manage", "insights.financial")],
     },
     "cashier": {
         "name": "Cashier", "home": "pos", "desc": "POS, bills, payments and shift close",
@@ -68,6 +70,6 @@ DEFAULT_ROLES: dict[str, dict] = {
     },
     "accountant": {
         "name": "Accountant", "home": "finance", "desc": "Expenses, VAT register and P&L",
-        "perms": ["finance.view", "finance.expense", "reports.sales", "inventory.view", "audit.view"],
+        "perms": ["finance.view", "finance.expense", "reports.sales", "inventory.view", "audit.view", "insights.use", "insights.financial"],
     },
 }

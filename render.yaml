@@ -33,3 +33,16 @@ services:
         sync: false
       - key: SMTP_FROM
         value: RestoNex <no-reply@restonex.app>
+      # ---- খবর নিন · RestroNex AI Copilot (enter keys in the dashboard; never commit them)
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: GROQ_API_KEYS
+        sync: false          # one or more Groq keys, comma-separated (same organization quota)
+      - key: AZURE_SPEECH_KEY
+        sync: false          # natural Bangladesh Bangla voice (bn-BD-NabanitaNeural); free tier 0.5M chars/month
+      - key: AZURE_SPEECH_REGION
+        sync: false          # e.g. southeastasia
+      - key: AI_PLAN_LIMITS
+        value: starter:30/600,growth:100/2500,chain:500/15000,default:50/1000
+      - key: AI_MONTHLY_BUDGET_USD
+        value: "5"
