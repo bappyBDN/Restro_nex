@@ -5,7 +5,8 @@ import { dateTime, METHOD_LABEL } from "../lib/format";
 import { Loading, Modal, PageHead, Switch, useData, useDialog, useToast } from "../components/ui";
 import { useLang } from "../lib/i18n";
 import { QrModal } from "./Floor";
-import { playAlert, unlockNow, useSoundUnlocked } from "../lib/alertSound";
+import { useSoundUnlocked } from "../lib/alertSound";
+import { SoundSettingsPanel } from "../components/SoundControl";
 import { updatePrefsLocally, useRealtimeStatus } from "../lib/realtime";
 
 const SECTIONS = [
@@ -151,6 +152,30 @@ function Tables() {
   );
 }
 
+/* One real email through the server's SMTP, so a manager can confirm delivery (and see the server's error if not). */
+function TestEmail({ enabled }) {
+  const { me } = useAuth();
+  const toast = useToast();
+  const [to, setTo] = useState(me.user.email || "");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const send = async (e) => {
+    e.preventDefault();
+    setBusy(true); setResult(null);
+    try { const r = await post("/settings/test-email", { to }); setResult({ ok: true, msg: `Sent to ${r.to}. Check the inbox (and spam folder).` }); toast("Test email sent", "ok"); }
+    catch (err) { setResult({ ok: false, msg: err.message }); } finally { setBusy(false); }
+  };
+  return (
+    <form className="list-row test-email" onSubmit={send}>
+      <span className="sp"><span style={{ fontWeight: 500 }}>Send a test email</span>
+        <div className="small muted">{enabled ? "Sends one real message now through your SMTP server." : "Connect SMTP first."}</div>
+        {result && <div className={`small ${result.ok ? "ok-text" : "err-text"}`} role="status" style={{ marginTop: 4 }}>{result.msg}</div>}</span>
+      <input type="email" required value={to} onChange={(e) => setTo(e.target.value)} placeholder="you@yourdomain.com" aria-label="Send test to" disabled={!enabled} />
+      <button type="submit" className="btn" disabled={!enabled || busy}>{busy ? "Sending…" : "Send test"}</button>
+    </form>
+  );
+}
+
 function Notifications() {
   const { can } = useAuth();
   const toast = useToast();
@@ -167,6 +192,7 @@ function Notifications() {
     <Section title="Notifications" sub="Automatic messages to rewards members. Edit the wording in Mailbox → Automations.">
       {s && <div className="card section"><div className="bd">
         <div className="list-row"><span className="sp"><span style={{ fontWeight: 500 }}>Email delivery</span><div className="small muted">{s.smtp_enabled ? "Connected through SMTP" : "Not connected — messages are kept in the Mailbox as Simulated. Add SMTP details to the server .env file."}</div></span><span className={`badge ${s.smtp_enabled ? "b-ok" : "b-wa"}`}>{s.smtp_enabled ? "Connected" : "Not connected"}</span></div>
+        <TestEmail enabled={s.smtp_enabled} />
         <div className="list-row"><span className="sp"><span style={{ fontWeight: 500 }}>WhatsApp delivery</span><div className="small muted">Requires a WhatsApp Business API provider</div></span><span className="badge b-wa">Not connected</span></div>
       </div></div>}
       <div className="card"><div className="bd">
@@ -200,10 +226,6 @@ function AlertSettings() {
       toast(t("al_saved"), "ok");
     } catch (e) { toast(e.message, "err"); } finally { setBusy(null); }
   };
-  const test = async (kind) => {
-    await unlockNow();
-    if (!(await playAlert(kind))) toast(t("al_locked"), "warn");
-  };
   return (
     <Section title={t("al_title")} sub={t("al_sub")}>
       <div className="card"><div className="bd">
@@ -214,17 +236,15 @@ function AlertSettings() {
           </div>
         ))}
       </div></div>
-      <div className="card section" style={{ marginTop: 16 }}><div className="bd">
+      <h3 className="sound-h">{t("snd_device")}</h3>
+      <div className="card section"><div className="bd">
         <div className="list-row">
-          <span className="sp"><span style={{ fontWeight: 500 }}>{t("al_test")}</span>
+          <span className="sp"><span style={{ fontWeight: 500 }}>{t("snd_conn")}</span>
             <div className="small muted">{sound ? (live ? t("al_live") : t("al_poll")) : t("al_locked")}</div></span>
           <span className={`badge ${live ? "b-ok" : "b-wa"}`}>{live ? t("al_live") : "…"}</span>
         </div>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-          <button type="button" className="btn" onClick={() => test("service")}>{t("al_test_service")}</button>
-          <button type="button" className="btn" onClick={() => test("kitchen")}>{t("al_test_kitchen")}</button>
-        </div>
-        <p className="small muted" style={{ marginTop: 12 }}>{t("al_files")}</p>
+        <SoundSettingsPanel />
+        <p className="small muted" style={{ marginTop: 12 }}>{t("snd_device_note")} {t("al_files")}</p>
       </div></div>
     </Section>
   );

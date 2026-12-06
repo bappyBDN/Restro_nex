@@ -400,3 +400,35 @@ s.was { color: var(--ink-400); font-weight: 400; margin-right: 6px; text-decorat
 @keyframes soundnudge { 50% { box-shadow: 0 0 0 4px rgba(183, 121, 31, 0.18); } }
 @media (prefers-reduced-motion: reduce) { .pill.sound-off { animation: none; } }
 @media (max-width: 760px) { .pill.sound-off { font-size: 12px; padding: 4px 8px; } }
+
+/* alert sound: header menu, panel, full-screen prompt for waiter/kitchen screens */
+.sound-menu { position: relative; }
+.pill.sound-btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.pill.sound-btn.is-off { color: var(--muted); }
+.pill.sound-btn.is-locked { border: 1px solid #b7791f; background: #fdf3e1; color: #8a5a12; font-weight: 600; }
+.sound-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: 320px; padding: 16px; box-shadow: 0 12px 32px rgba(40, 28, 16, 0.18); }
+.sound-note { margin: 12px 0 0; }
+.sound-panel { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.sound-panel.compact { margin-top: 0; }
+.sound-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sound-row.is-dim { opacity: 0.5; }
+.sound-row .sp { display: flex; flex-direction: column; gap: 2px; }
+.sound-label { font-weight: 500; }
+.sound-vol { display: flex; align-items: center; gap: 10px; flex: 1; max-width: 260px; }
+.sound-vol input[type="range"] { flex: 1; accent-color: var(--brand); height: 28px; }
+.sound-pct { width: 3.2em; text-align: right; color: var(--muted); }
+.sound-tests { display: flex; gap: 8px; flex-wrap: wrap; }
+.sound-h { margin: 24px 0 8px; font-size: 15px; }
+.sound-gate { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: rgba(28, 20, 12, 0.62); cursor: pointer; }
+.sound-gate-box { max-width: 380px; width: 100%; padding: 28px 24px 18px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; cursor: default; }
+.sound-gate-box h2 { margin: 4px 0 0; }
+.sound-gate-box p { margin: 0 0 8px; }
+.sound-gate-box .btn.lg { width: 100%; min-height: 52px; }
+.sound-gate-ic { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: #fdf3e1; color: #8a5a12; }
+@media (max-width: 760px) { .sound-pop { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }
+
+/* Settings › Notifications: test email row */
+.test-email { gap: 10px; flex-wrap: wrap; }
+.test-email input[type="email"] { width: 240px; max-width: 100%; }
+.ok-text { color: var(--ok, #2f6f4f); }
+.err-text { color: var(--err, #b42318); }

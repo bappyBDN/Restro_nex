@@ -16,6 +16,40 @@ const FILES = {
 };
 const MIN_SECONDS = { service: 3, kitchen: 0 };
 
+/* Per-device sound settings (each tablet/phone has its own speaker): on/off + volume 0–100. */
+const SETTINGS_KEY = "rnx_alert_sound";
+const LEGACY_MUTE_KEY = "rnx_task_sound"; // older builds: "0" = muted
+function readSettings() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+    if (v && typeof v.volume === "number") return { enabled: v.enabled !== false, volume: Math.min(100, Math.max(0, v.volume)) };
+  } catch { /* ignored */ }
+  return { enabled: localStorage.getItem(LEGACY_MUTE_KEY) !== "0", volume: 85 };
+}
+let settings = readSettings();
+const settingSubs = new Set();
+const gainFor = (vol) => (vol / 100) * 1.8; // 100% drives the compressor hard: as loud as the speaker allows without clipping
+
+export const getSoundSettings = () => settings;
+export function setSoundSettings(patch) {
+  settings = { ...settings, ...patch };
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  localStorage.setItem(LEGACY_MUTE_KEY, settings.enabled ? "1" : "0");
+  if (master) master.gain.value = gainFor(settings.volume);
+  settingSubs.forEach((fn) => fn(settings));
+}
+export function useSoundSettings() {
+  const [v, setV] = useState(settings);
+  useEffect(() => { settingSubs.add(setV); return () => settingSubs.delete(setV); }, []);
+  return [v, setSoundSettings];
+}
+// another tab on this device changed the settings
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === SETTINGS_KEY) { settings = readSettings(); if (master) master.gain.value = gainFor(settings.volume); settingSubs.forEach((fn) => fn(settings)); }
+  });
+}
+
 let ctx = null;
 let master = null;
 const buffers = {};
@@ -32,7 +66,7 @@ function audioCtx() {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.knee.value = 6; comp.ratio.value = 8;
     master = ctx.createGain();
-    master.gain.value = 1;
+    master.gain.value = gainFor(settings.volume);
     master.connect(comp).connect(ctx.destination);
     ctx.onstatechange = () => listeners.forEach((fn) => fn(isUnlocked()));
   }
@@ -72,10 +106,16 @@ export function installUnlock() {
     load("service"); load("kitchen");
     if (c.state === "running") remove();
   };
-  const events = ["pointerdown", "keydown", "touchstart"];
+  const events = ["pointerdown", "keydown", "touchstart", "click"];
   const remove = () => events.forEach((e) => window.removeEventListener(e, unlock, true));
   events.forEach((e) => window.addEventListener(e, unlock, true));
-  return remove;
+  // after signing in (no page reload) the browser already counts the page as interacted with: start right away
+  const c = audioCtx();
+  if (c && c.state !== "running") c.resume().then(() => { if (c.state === "running") { load("service"); load("kitchen"); remove(); } }).catch(() => {});
+  // phones/tablets suspend audio when the screen sleeps or another app takes over: wake it when the page is back
+  const wake = () => { if (document.visibilityState === "visible" && ctx && ctx.state !== "running") ctx.resume().catch(() => {}); };
+  document.addEventListener("visibilitychange", wake);
+  return () => { remove(); document.removeEventListener("visibilitychange", wake); };
 }
 
 /** Ask for audio right now (use inside a click handler, e.g. an "Enable sound" button). */
@@ -108,14 +148,16 @@ function synth(kind, seconds) {
   }
 }
 
-/** Play an alert. kind: "service" (≥3 s) | "kitchen". Overlapping alerts of the same kind within 2.5 s are merged. */
-export async function playAlert(kind = "service") {
+/** Play an alert. kind: "service" (≥3 s) | "kitchen". Overlapping alerts of the same kind within 2.5 s are merged.
+    Respects this device's on/off switch unless `force` (test buttons). */
+export async function playAlert(kind = "service", { force = false } = {}) {
+  if (!force && !settings.enabled) return false;
   const c = audioCtx();
   if (!c) return false;
   if (c.state !== "running") { try { await c.resume(); } catch { /* still locked */ } }
   if (c.state !== "running") return false;
   const now = performance.now();
-  if (now - lastPlay[kind] < 2500) return true;
+  if (!force && now - lastPlay[kind] < 2500) return true;
   lastPlay[kind] = now;
   try { navigator.vibrate?.(kind === "service" ? [400, 120, 400, 120, 400] : [200, 80, 200]); } catch { /* not supported */ }
   const buf = await load(kind);

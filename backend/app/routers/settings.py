@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings as cfg
 from app.core.db import get_db
-from app.core.deps import Actor, ApiError, audit, require
+from app.core.deps import Actor, ApiError, audit, require, require_any
 from app.models import AuditLog, Branch, Tenant
 
 router = APIRouter(tags=["settings"])
@@ -98,3 +98,30 @@ def audit_log(limit: int = Query(100, le=500), actor: Actor = Depends(require("a
                       .order_by(AuditLog.at.desc()).limit(limit)).all()
     return [{"id": r.id, "at": r.at.isoformat(), "actor": r.actor_name, "action": r.action, "summary": r.summary,
              "object_type": r.object_type, "object_id": r.object_id} for r in rows]
+
+
+class TestEmailIn(BaseModel):
+    to: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/settings/test-email")
+def test_email(body: TestEmailIn, actor: Actor = Depends(require_any("settings.manage", "mailbox.send")), db: Session = Depends(get_db)):
+    """Send one real email through the configured SMTP server and report the server's answer (no queue, no retry)."""
+    from app.services import mailer
+    if not cfg.smtp_enabled:
+        raise ApiError(400, "SMTP_NOT_CONFIGURED", "SMTP is not configured on the server (SMTP_HOST and friends in the environment)")
+    to = (body.to or actor.user.email or "").strip()
+    if "@" not in to:
+        raise ApiError(400, "EMAIL_REQUIRED", "Enter an email address to send the test to")
+    if mailer.undeliverable(to):
+        raise ApiError(400, "EMAIL_RESERVED", "That is a demo/reserved address that cannot receive mail — use a real inbox")
+    tenant = db.get(Tenant, actor.tenant_id)
+    try:
+        mailer.send_now(to, f"{tenant.name}: test email from RestoNex",
+                        mailer.wrap_html(tenant.name, "<p>This is a test email from RestoNex.</p>"
+                                         "<p>If you can read this, email delivery (OTP codes, rewards and campaigns) works.</p>"))
+    except Exception as exc:  # noqa: BLE001 — show the SMTP server's own answer to the manager
+        raise ApiError(502, "SMTP_FAILED", f"The mail server refused the message: {str(exc)[:240]}") from None
+    audit(db, actor.tenant_id, actor.user, "email.test", f"Test email sent to {to}", "tenant", actor.tenant_id)
+    db.commit()
+    return {"ok": True, "to": to}

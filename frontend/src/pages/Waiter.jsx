@@ -6,7 +6,7 @@ import { useLang } from "../lib/i18n";
 import { hhmm, mmss, tk0 } from "../lib/format";
 import { Badge, Disclosure, ErrorBox, Icon, Modal, PageHead, PageSkeleton, Status, useData, useNow, useToast } from "../components/ui";
 import PayModal from "../components/PayModal";
-import { chime, SOUND_KEY, soundOn } from "../components/TaskAlerts";
+import { playAlert, unlockNow, useSoundSettings } from "../lib/alertSound";
 
 const ACK = ["ASSIGNED", "REASSIGNED", "OPEN", "ESCALATED"];
 
@@ -22,12 +22,17 @@ export default function Waiter() {
   const [pay, setPay] = useState(null);
   const [reassign, setReassign] = useState(null);
   const [busy, setBusy] = useState(null);
-  const [sound, setSound] = useState(soundOn());
-  const toggleSound = () => { const v = !sound; setSound(v); localStorage.setItem(SOUND_KEY, v ? "1" : "0"); if (v) chime(); };
+  const [snd, setSnd] = useSoundSettings();
+  const sound = snd.enabled;
+  const toggleSound = async () => { const v = !sound; setSnd({ enabled: v }); if (v) { await unlockNow(); playAlert("service", { force: true }); } };
 
   const act = async (path, msg, body, id) => {
     setBusy(id || path);
-    try { await post(path, body); toast(msg); tasks.reload(); floor.reload(); } catch (e) { toast(e.message, "err"); } finally { setBusy(null); }
+    try {
+      const r = await post(path, body);
+      toast(r?.freed_table ? t("table_freed", { t: r.freed_table }) : msg);
+      tasks.reload(); floor.reload();
+    } catch (e) { toast(e.message, "err"); } finally { setBusy(null); }
   };
   if (tasks.loading) return <PageSkeleton />;
   if (tasks.error) return <ErrorBox error={tasks.error} onRetry={tasks.reload} />;
@@ -82,6 +87,10 @@ export default function Waiter() {
                   <span className="num">{tk0(x.session.bill_total_paisa)}</span>
                   {can("pos.use") && <button type="button" className="btn sm ghost" onClick={() => nav(`/app/pos?table=${x.id}`)}>{t("order_btn")}</button>}
                   {can("billing.collect") && x.session.bill_total_paisa > 0 && !x.session.all_paid && <button type="button" className="btn sm" onClick={() => setPay(x)}>{t("bill_btn")}</button>}
+                  {x.status === "cleaning" && (
+                    <button type="button" className="btn sm okb" disabled={busy === `free-${x.id}`}
+                      onClick={() => act(`/floor/sessions/${x.session.id}/close`, t("table_freed", { t: x.code }), {}, `free-${x.id}`)}>{t("mark_clean")}</button>
+                  )}
                 </div>))}
               {!openTables.length && <div className="empty">{t("no_open_tables")}</div>}
             </div>

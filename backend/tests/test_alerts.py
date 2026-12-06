@@ -77,6 +77,12 @@ def test_realtime_routing_and_switches(client):
         assert client.post("/api/tasks", json={"table_id": tbl["T9"], "type": "CLEAN_TABLE"}, headers=m).status_code == 200
         ev = next_event(ws_w)
         assert ev["type"] == "task.new" and ev["category"] == "cleaning" and ev["task"]["table"] == "T9"
+        assert "assignee_name" in ev["task"] and ev["task"]["reassigned"] is False
+        # a reassignment rings again, flagged so only the new waiter (and managers) are alerted
+        r = client.post(f"/api/tasks/{ev['task']['id']}/reassign", json={}, headers=m)
+        assert r.status_code == 200, r.text
+        again = next_event(ws_w)
+        assert again["type"] == "task.new" and again["task"]["reassigned"] is True and again["task"]["id"] == ev["task"]["id"]
         # ...and the chef did not: the next thing the chef sees is the marker
         client.put("/api/alerts/prefs", json={"waiter": True}, headers=m)
         assert next_event(ws_c)["type"] == "prefs"
@@ -124,3 +130,48 @@ def test_guest_cleaning_request_type_is_accepted():
     from app.routers.public import RequestIn
     from app.services.alerts import CATEGORY
     assert CATEGORY["CLEAN_TABLE"] == "cleaning" and RequestIn(type="CLEAN_TABLE").type == "CLEAN_TABLE"
+
+
+def _settled_session(client, m, code):
+    """Seat `code` and mark its bill settled (the state a table is in right after payment)."""
+    from sqlalchemy import select
+    from app.core.db import SessionLocal
+    from app.models import TableSession
+    tbl = tables(client, m)[code]
+    r = client.post(f"/api/floor/tables/{tbl}/open", json={"guests": 2}, headers=m)
+    assert r.status_code == 200, r.text
+    with SessionLocal() as db:
+        ts = db.scalars(select(TableSession).where(TableSession.table_id == tbl, TableSession.state != "CLOSED")).first()
+        ts.state = "SETTLED"
+        db.commit()
+        return tbl, str(ts.id)
+
+
+def _table_status(client, h, tbl):
+    return next(x for x in client.get("/api/floor", headers=h).json()["tables"] if str(x["id"]) == tbl)["status"]
+
+
+def test_cleaning_done_frees_settled_table_any_waiter(client):
+    w, m = login(client, WAITER), login(client, MANAGER)
+    tbl, _ = _settled_session(client, m, "T7")
+    task = client.post("/api/tasks", json={"table_id": tbl, "type": "CLEAN_TABLE"}, headers=m).json()
+    task_id = task.get("id") or task.get("task", {}).get("id")
+    # every waiter sees guest requests, whoever they were assigned to
+    assert any(str(x["id"]) == str(task_id) for x in client.get("/api/tasks", headers=w).json()["tasks"])
+    r = client.post(f"/api/tasks/{task_id}/complete", headers=w)
+    assert r.status_code == 200, r.text
+    assert r.json()["freed_table"] == "T7"
+    assert _table_status(client, m, tbl) == "free"
+
+
+def test_waiter_can_mark_settled_table_clean_and_free(client):
+    w, m = login(client, WAITER), login(client, MANAGER)
+    tbl, sid = _settled_session(client, m, "T8")
+    r = client.post(f"/api/floor/sessions/{sid}/close", json={}, headers=w)
+    assert r.status_code == 200, r.text
+    assert _table_status(client, m, tbl) == "free"
+
+
+def test_reserved_demo_addresses_are_never_sent():
+    from app.services.mailer import undeliverable
+    assert undeliverable("guest@example.com") and undeliverable("x@shop.test") and not undeliverable("owner@gmail.com")

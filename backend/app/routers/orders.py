@@ -15,7 +15,11 @@ from app.models import (
 )
 from app.services import orders as order_svc, tasks as task_svc
 from app.services.pricing import calc_bill
+from . import floor as floor_router
 from .floor import active_session, open_session
+from app.services.alerts import CATEGORY
+
+GUEST_REQUESTS = frozenset(CATEGORY)  # guest-raised requests any waiter may pick up
 
 router = APIRouter(tags=["orders"])
 
@@ -303,7 +307,9 @@ def list_tasks(mine: bool = False, actor: Actor = Depends(require("tasks.use")),
                                   ServiceTask.state.in_(task_svc.OPEN_STATES))
     rows = db.scalars(q.order_by(ServiceTask.created_at)).all()
     if mine or not actor.can("tasks.manage"):
-        rows = [t for t in rows if t.assignee_id in (actor.user.id, None) or (t.state == "ESCALATED" and actor.can("tasks.manage"))]
+        # guest requests (waiter, water, cleaning, bill) are visible to every waiter — whoever is free can go;
+        # internal tasks (food running) stay with their assignee
+        rows = [t for t in rows if t.assignee_id in (actor.user.id, None) or (not mine and t.type in GUEST_REQUESTS)]
     names = {u.id: u.full_name for u in db.scalars(select(StaffUser).where(StaffUser.tenant_id == actor.tenant_id)).all()}
     recent = db.scalars(select(TaskEvent).where(TaskEvent.tenant_id == actor.tenant_id).order_by(TaskEvent.at.desc()).limit(12)).all()
     return {"tasks": tasks_view(db, rows, names),
@@ -314,9 +320,9 @@ def list_tasks(mine: bool = False, actor: Actor = Depends(require("tasks.use")),
 @router.post("/tasks/{task_id}/ack")
 def ack(task_id: str, actor: Actor = Depends(require("tasks.use")), db: Session = Depends(get_db)):
     t = get_owned(db, ServiceTask, task_id, actor.tenant_id, "Task")
-    if t.assignee_id not in (None, actor.user.id) and not actor.can("tasks.manage") and t.state != "ESCALATED":
+    if t.assignee_id not in (None, actor.user.id) and not actor.can("tasks.manage") and t.state != "ESCALATED"             and t.type not in GUEST_REQUESTS:
         raise ApiError(403, "PERMISSION_DENIED", "This task is assigned to someone else")
-    task_svc.acknowledge(db, t, actor.user)
+    task_svc.acknowledge(db, t, actor.user)  # takes ownership
     db.commit()
     return {"ok": True}
 
@@ -324,17 +330,28 @@ def ack(task_id: str, actor: Actor = Depends(require("tasks.use")), db: Session 
 @router.post("/tasks/{task_id}/complete")
 def complete(task_id: str, actor: Actor = Depends(require("tasks.use")), db: Session = Depends(get_db)):
     t = get_owned(db, ServiceTask, task_id, actor.tenant_id, "Task")
-    if t.assignee_id not in (None, actor.user.id) and not actor.can("tasks.manage"):
+    if t.assignee_id not in (None, actor.user.id) and not actor.can("tasks.manage") and t.type not in GUEST_REQUESTS:
         raise ApiError(403, "PERMISSION_DENIED", "This task is assigned to someone else")
+    freed = None
+    if t.type == "CLEAN_TABLE" and t.table_session_id:
+        # cleaning confirmed: once the bill is settled the table becomes free; mid-meal it just completes the task
+        ts = db.get(TableSession, t.table_session_id)
+        if ts and ts.state in ("SETTLED", "CLEANING"):
+            t.assignee_id = actor.user.id
+            task_svc.complete(db, t, actor.user)
+            floor_router.free_table(db, actor, ts)
+            freed = db.get(DiningTable, ts.table_id).code
     if t.type == "RUN_FOOD":
         order_svc.serve_task_items(db, t, actor.user.id)
     if t.type == "BILL_REQUEST" and t.table_session_id:
         ts = db.get(TableSession, t.table_session_id)
         if ts and ts.state in ("SEATED", "ACTIVE"):
             ts.state = "BILLING"
+    if t.type in GUEST_REQUESTS:
+        t.assignee_id = actor.user.id  # credit whoever actually went
     task_svc.complete(db, t, actor.user)
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "freed_table": freed}
 
 
 class ReassignIn(BaseModel):

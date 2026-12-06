@@ -124,6 +124,7 @@ def reassign(db: Session, task: ServiceTask, to_user: StaffUser | None, actor_id
     task.ack_deadline_at = now_utc() + timedelta(seconds=branch.task_ack_seconds)
     task.version += 1
     _event(db, task, "REASSIGNED", actor_id, task.assignee_id, note)
+    alerts.task_alert(db, task, branch, reassigned=True)  # ring the new waiter
 
 
 def escalate_overdue(db: Session) -> int:

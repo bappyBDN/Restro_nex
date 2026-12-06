@@ -133,8 +133,22 @@ class CloseIn(BaseModel):
     approver_pin: str | None = None
 
 
+def free_table(db: Session, actor: Actor, ts: TableSession, reason: str | None = None) -> None:
+    """Table cleaned: close its session so it shows as free, revoke guest access, cancel leftover tasks."""
+    t = db.get(DiningTable, ts.table_id)
+    ts.state, ts.closed_at, ts.closed_by, ts.close_reason = "CLOSED", now_utc(), actor.user.id, reason
+    ts.version += 1
+    _revoke_guests(db, ts)
+    for task in db.scalars(select(ServiceTask).where(ServiceTask.table_session_id == ts.id,
+                                                     ServiceTask.state.notin_(("COMPLETED", "CANCELLED")))).all():
+        task.state = "CANCELLED"
+    if not reason:
+        audit(db, actor.tenant_id, actor.user, "table.close", f"{t.code} cleaned and freed", "table_session", ts.id)
+
+
+# Managers and waiters both mark a table clean & free; closing an UNPAID table still needs a manager's PIN (FR-025)
 @router.post("/sessions/{session_id}/close")
-def close_session(session_id: str, body: CloseIn, actor: Actor = Depends(require("floor.manage")), db: Session = Depends(get_db)):
+def close_session(session_id: str, body: CloseIn, actor: Actor = Depends(require_any("floor.manage", "tasks.use")), db: Session = Depends(get_db)):
     ts = get_owned(db, TableSession, session_id, actor.tenant_id, "Table session")
     if ts.state == "CLOSED":
         return {"ok": True}
@@ -146,18 +160,11 @@ def close_session(session_id: str, body: CloseIn, actor: Actor = Depends(require
         if not (body.reason or "").strip():
             raise ApiError(400, "REASON_REQUIRED", "Give a reason for closing an unpaid table")
         approver = approve_with_pin(db, actor, body.approver_pin, "table.unpaid_close")
-    ts.state, ts.closed_at, ts.closed_by, ts.close_reason = "CLOSED", now_utc(), actor.user.id, body.reason
-    ts.version += 1
-    _revoke_guests(db, ts)
-    for task in db.scalars(select(ServiceTask).where(ServiceTask.table_session_id == ts.id,
-                                                     ServiceTask.state.notin_(("COMPLETED", "CANCELLED")))).all():
-        task.state = "CANCELLED"
+    free_table(db, actor, ts, body.reason if approver else None)
     if approver:
         audit(db, actor.tenant_id, actor.user, "table.unpaid_close",
               f"{t.code} closed unpaid ({taka(money['bill_total_paisa'])}) · approved by {approver.full_name}: {body.reason}",
               "table_session", ts.id)
-    else:
-        audit(db, actor.tenant_id, actor.user, "table.close", f"{t.code} cleaned and freed", "table_session", ts.id)
     db.commit()
     return {"ok": True}
 

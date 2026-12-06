@@ -100,4 +100,6 @@ export function useAlertPrefs() {
 }
 
 export const updatePrefsLocally = setPrefs;
+/** Order ids already announced in this tab (real-time or kitchen poll), so the bell rings once per order. */
+export const alertedOrders = new Set();
 export const currentPrefs = () => prefs;

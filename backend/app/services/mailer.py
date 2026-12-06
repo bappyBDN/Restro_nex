@@ -1,6 +1,7 @@
 """Mailbox: message outbox, templating, automations, audiences and the delivery worker."""
 import html
 import smtplib
+import ssl
 import uuid
 from datetime import timedelta
 from email.message import EmailMessage
@@ -186,19 +187,43 @@ def run_win_back(db: Session) -> int:
     return n
 
 
-def _smtp_send(msg: Message) -> None:
-    em = EmailMessage()
-    em["Subject"] = msg.subject
-    em["From"] = settings.SMTP_FROM
-    em["To"] = msg.to_address
-    em.set_content("This message needs an HTML-capable email client.")
-    em.add_alternative(msg.body_html, subtype="html")
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as s:
+# Reserved / demo domains never receive mail (RFC 2606/6761): sending there only burns quota and hurts sender reputation.
+_RESERVED = ("example.com", "example.org", "example.net")
+_RESERVED_TLDS = (".test", ".example", ".invalid", ".localhost", ".local")
+
+
+def undeliverable(address: str) -> bool:
+    domain = (address or "").rsplit("@", 1)[-1].strip().lower()
+    return not domain or domain in _RESERVED or domain.endswith(_RESERVED_TLDS) or any(domain.endswith("." + d) for d in _RESERVED)
+
+
+def smtp_connect() -> smtplib.SMTP:
+    """Port 465 = implicit TLS (SMTPS); otherwise plain + STARTTLS when SMTP_TLS (587, e.g. Brevo, Gmail, SES)."""
+    ctx = ssl.create_default_context()
+    if settings.SMTP_PORT == 465:
+        s = smtplib.SMTP_SSL(settings.SMTP_HOST, 465, timeout=20, context=ctx)
+    else:
+        s = smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=20)
         if settings.SMTP_TLS:
-            s.starttls()
-        if settings.SMTP_USER:
-            s.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+            s.starttls(context=ctx)
+    if settings.SMTP_USER:
+        s.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+    return s
+
+
+def send_now(to: str, subject: str, body_html: str) -> None:
+    em = EmailMessage()
+    em["Subject"] = subject
+    em["From"] = settings.SMTP_FROM
+    em["To"] = to
+    em.set_content("This message needs an HTML-capable email client.")
+    em.add_alternative(body_html, subtype="html")
+    with smtp_connect() as s:
         s.send_message(em)
+
+
+def _smtp_send(msg: Message) -> None:
+    send_now(msg.to_address, msg.subject, msg.body_html)
 
 
 def deliver_pending(db: Session, limit: int = 50) -> int:
@@ -207,7 +232,9 @@ def deliver_pending(db: Session, limit: int = 50) -> int:
     msgs = db.scalars(select(Message).where(Message.status == "QUEUED").order_by(Message.created_at).limit(limit)).all()
     for m in msgs:
         m.attempts += 1
-        if m.channel == "EMAIL" and settings.smtp_enabled:
+        if m.channel == "EMAIL" and settings.smtp_enabled and undeliverable(m.to_address):
+            m.status, m.sent_at, m.error = "SIMULATED", now_utc(), "Demo/reserved address — not sent"
+        elif m.channel == "EMAIL" and settings.smtp_enabled:
             try:
                 _smtp_send(m)
                 m.status, m.sent_at, m.error = "SENT", now_utc(), None

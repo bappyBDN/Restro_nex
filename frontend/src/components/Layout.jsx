@@ -5,8 +5,9 @@ import { useLang } from "../lib/i18n";
 import { Icon, PageSkeleton, useNow, useToast } from "./ui";
 import { soundOn, useTaskAlerts } from "./TaskAlerts";
 import { getToken } from "../lib/api";
-import { connect, disconnect } from "../lib/realtime";
-import { installUnlock, playAlert, unlockNow, useSoundUnlocked } from "../lib/alertSound";
+import { alertedOrders, connect, disconnect, useAlertPrefs, useRealtime } from "../lib/realtime";
+import { installUnlock, playAlert } from "../lib/alertSound";
+import { SoundGate, SoundMenu } from "./SoundControl";
 
 /* Navigation. `k` is the route key used by App.jsx (/app/<k>) and `p` the permissions that unlock it —
    both are unchanged from the original; only grouping, order and labels are presentation. */
@@ -100,19 +101,36 @@ export default function Layout() {
 
   const items = visibleNav(canAny, me.role.key);
   const toast = useToast();
-  // Guest requests reach whoever handles tasks: toast + tone. Owners only see the count on the bell.
+  // Guest requests reach everyone who handles tasks (owner and manager too): toast + loud tone (≥3 s).
   const taskUser = canAny("tasks.use");
-  const openTasks = useTaskAlerts({ enabled: taskUser, notify: me.role.key !== "owner", userId: me.user.id, seeAll: canAny("tasks.manage"),
+  const manager = canAny("tasks.manage", "settings.manage");
+  const openTasks = useTaskAlerts({ enabled: taskUser, notify: true, userId: me.user.id, seeAll: manager,
     onNew: (fresh) => {
-      fresh.forEach((x) => toast(`${x.repeat ? t("alert_again") : t("alert_new", { what: t(`tk_${x.type}`) })}${x.repeat ? ` ${t(`tk_${x.type}`)}` : ""}`
-        + `${x.table ? ` · ${t("table_n", { t: x.table })}` : ""}${x.note ? ` — “${x.note}”` : ""}`, "warn"));
-      if (soundOn()) playAlert("service"); // loud, at least 3 seconds
+      fresh.forEach((x) => {
+        const head = x.reassigned ? t("alert_reassigned") : x.repeat ? t("alert_again") : t("alert_new", { what: t(`tk_${x.type}`) });
+        const who = x.assignee_name && String(x.assignee_id) !== String(me.user.id) ? ` → ${x.assignee_name}` : "";
+        toast(`${head}${x.repeat || x.reassigned ? ` ${t(`tk_${x.type}`)}` : ""}${x.table ? ` · ${t("table_n", { t: x.table })}` : ""}`
+          + `${who}${x.note ? ` — “${x.note}”` : ""}`, "warn");
+      });
+      if (soundOn()) playAlert("service");
     } });
+  // New kitchen orders: the chef hears the bell on any page; others only while looking at the kitchen display.
+  const prefs = useAlertPrefs();
+  const kitchenEars = canAny("kitchen.use") && (me.role.home === "kitchen" || location.pathname === "/app/kitchen");
+  useRealtime("order.new", (m) => {
+    const o = m.order;
+    if (alertedOrders.has(String(o.id))) return;
+    alertedOrders.add(String(o.id));
+    if (!kitchenEars || (prefs && prefs.kitchen === false)) return;
+    const where = o.table ? t("table_n", { t: o.table }) : o.guest_label || t(`ch_${o.channel}`);
+    toast(`${t("kds_new_order")} · ${where} · #${String(o.public_no).slice(-4)} · ${t("kds_items_n", { n: o.items })}`, "warn");
+    if (soundOn()) playAlert("kitchen");
+  });
   // one real-time connection per signed-in staff member (alerts, kitchen tickets, manager switches)
   useEffect(() => { connect(getToken()); return () => disconnect(); }, [me.user.id]);
   useEffect(() => installUnlock(), []); // staff screens only: first tap/key press lets alert sounds play
-  const soundReady = useSoundUnlocked();
-  const alertUser = (taskUser && me.role.key !== "owner") || canAny("kitchen.use");
+  const alertUser = taskUser || canAny("kitchen.use");
+  const frontline = alertUser && !manager; // waiter, chef: ask for the "enable sound" tap with a full-screen prompt
   const links = items.filter((n) => !n.g);
   const flat = links.length <= 6; // small roles: one simple list, no group headings
   const current = NAV.find((n) => n.to === location.pathname);
@@ -213,11 +231,7 @@ export default function Layout() {
               <Icon k="bell" s={18} />{openTasks > 0 && <span className="task-bell-n num">{openTasks > 99 ? "99+" : openTasks}</span>}
             </NavLink>
           )}
-          {alertUser && !soundReady && (
-            <button type="button" className="pill sound-off" onClick={() => unlockNow()} title={t("sound_enable_hint")}>
-              <Icon k="bell" s={14} />{t("sound_enable")}
-            </button>
-          )}
+          {alertUser && <SoundMenu />}
           <span className={`pill connection ${online ? "ok" : "off"}`} role="status"><span className="dot" />{online ? t("online") : t("offline")}</span>
           <button className="lang-btn" onClick={() => setLang(lang === "en" ? "bn" : "en")} lang={lang === "en" ? "bn" : "en"}>{t("switch_lang")}</button>
           <span className="small muted num" id="clock">
@@ -226,6 +240,7 @@ export default function Layout() {
         </header>
         {!online && <div className="banner off" role="alert">{t("offline_banner")}</div>}
         <main className="content"><div className="page"><Suspense fallback={<PageSkeleton />}><Outlet /></Suspense></div></main>
+        {frontline && <SoundGate />}
         {mobile && !focus && (
           <nav className="bottom-bar" aria-label={t("main_nav")}>
             {bar.map((n) => (

@@ -7,12 +7,27 @@ on/off per branch by a manager.
 
 | Event (guest / POS)                              | Category  | Who is alerted                                   | Sound                          |
 |--------------------------------------------------|-----------|--------------------------------------------------|--------------------------------|
-| Call waiter, Order through the waiter, Water     | waiter    | assigned waiter (or all waiters if unassigned), managers | `service-alert` — at least 3 s |
+| Call waiter, Order through the waiter, Water     | waiter    | every waiter, manager and owner on shift | `service-alert` — at least 3 s |
 | Clean the table (new guest button)               | cleaning  | same                                             | `service-alert` — at least 3 s |
 | Request bill                                     | billing   | same                                             | `service-alert` — at least 3 s |
-| New order with kitchen items                     | kitchen   | Kitchen display (anyone with `kitchen.use`)      | `kitchen-order` — distinct bell |
+| New order with kitchen items                     | kitchen   | chef on any page; others while on the Kitchen screen | `kitchen-order` — distinct bell |
 
-A repeated guest request ("Remind") re-alerts as "Asked again". Owners see the bell count only.
+Every waiter hears new guest requests and sees them in Service tasks; whoever is free acknowledges and takes it
+(the toast names the assigned waiter). A repeated request ("Remind") re-alerts as "Asked again"; a request reassigned
+after a missed acknowledgement rings the new waiter and managers.
+
+## Table cleaning → clean & free
+
+Waiters and managers both can free a table. Completing a "Clean the table" request on a table whose bill is settled
+closes the session, so the table shows **free**; mid-meal it only completes the request. Tables in the "cleaning"
+state also have **Mark clean & free** on the Waiter page and the Floor map. Freeing an unpaid table still needs a
+manager PIN and a reason.
+
+## Sound on/off and volume (per device)
+
+The header sound button (and Settings → Alerts & sounds → This device) has an on/off switch, a volume slider and test
+buttons. Settings are stored on that device, since each tablet or phone has its own speaker. Waiter and kitchen screens
+show a full-screen **Turn on sound alerts** prompt after a page load until someone taps, because browsers require one tap.
 
 ## Manager switches
 
@@ -55,3 +70,11 @@ again (a browser rule). Keep the staff device's volume up; on phones, silent mod
   nothing is lost if the connection drops.
 * Delivery is in-process: run a single web worker (Render default `WEB_CONCURRENCY=1`). Several workers would need a
   shared broker (e.g. Redis pub/sub). Polling still covers that case, just slower.
+
+# Email (SMTP)
+
+Set in `backend/.env` locally and in the **Render dashboard → Environment** for production (never commit them):
+`SMTP_HOST`, `SMTP_PORT` (587 STARTTLS or 465 SSL), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_TLS`.
+`SMTP_FROM` must be a sender address verified with your provider (e.g. Brevo → Senders). Owners can check delivery in
+**Settings → Notifications → Send a test email**. Messages to reserved demo domains (`example.com`, `.test`, …) are
+never sent, so demo data does not burn your quota. After SMTP works on Render you can set `OTP_DEV_MODE=false`.

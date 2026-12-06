@@ -2,7 +2,7 @@
 from sqlalchemy.orm import Session
 
 from app.core import realtime
-from app.models import Branch, DiningTable, Order, ServiceTask
+from app.models import Branch, DiningTable, Order, ServiceTask, StaffUser
 
 # guest request type → manager switch (Settings › Alerts & sounds)
 CATEGORY = {
@@ -17,16 +17,20 @@ def prefs(branch: Branch) -> dict:
     return {k: bool(getattr(branch, col)) for k, col in PREF_COLUMNS.items()}
 
 
-def task_alert(db: Session, task: ServiceTask, branch: Branch, *, repeat: bool = False) -> None:
-    """Push a guest request (waiter / cleaning / bill) to service staff, if the manager has that alert on."""
+def task_alert(db: Session, task: ServiceTask, branch: Branch, *, repeat: bool = False, reassigned: bool = False) -> None:
+    """Push a guest request (waiter / cleaning / bill) to every service screen in the branch, if the manager has that
+    alert on. All waiters hear new requests (whoever is free can go); the toast names the assigned waiter."""
     cat = CATEGORY.get(task.type)
     if not cat or not prefs(branch)[cat]:
         return
     table = db.get(DiningTable, task.table_id) if task.table_id else None
+    assignee = db.get(StaffUser, task.assignee_id) if task.assignee_id else None
     realtime.queue(db, task.tenant_id, branch.id, {
         "type": "task.new", "need": "tasks.use", "category": cat,
         "task": {"id": task.id, "type": task.type, "table": table.code if table else None, "table_id": task.table_id,
-                 "note": task.note, "assignee_id": task.assignee_id, "repeat_count": task.repeat_count, "repeat": repeat},
+                 "note": task.note, "assignee_id": task.assignee_id,
+                 "assignee_name": assignee.full_name if assignee else None,
+                 "repeat_count": task.repeat_count, "repeat": repeat, "reassigned": reassigned},
     })
 
 

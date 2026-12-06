@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { get } from "../lib/api";
 import { useAlertPrefs, useRealtime, useRealtimeStatus } from "../lib/realtime";
+import { getSoundSettings } from "../lib/alertSound";
 
 /* Staff alerts for guest requests: call waiter / take order / water (→ "waiter" switch), table cleaning (→ "cleaning"),
    bill request (→ "billing"). New requests arrive instantly over the WebSocket; a polling fallback (8 s while the socket
@@ -10,9 +11,9 @@ import { useAlertPrefs, useRealtime, useRealtimeStatus } from "../lib/realtime";
 
 export const CATEGORY = { CALL_WAITER: "waiter", TAKE_ORDER: "waiter", WATER: "waiter", CLEAN_TABLE: "cleaning", BILL_REQUEST: "billing" };
 const GUEST_TYPES = Object.keys(CATEGORY);
-export const SOUND_KEY = "rnx_task_sound"; // personal mute on this device: "0" = muted
+export const SOUND_KEY = "rnx_task_sound"; // legacy key, kept in sync by alertSound.setSoundSettings
 
-export const soundOn = () => localStorage.getItem(SOUND_KEY) !== "0";
+export const soundOn = () => getSoundSettings().enabled;
 
 let ctx;
 /** Short soft tone (used for small confirmations, not for guest alerts). */
@@ -38,7 +39,8 @@ let seeded = false;
 
 /**
  * enabled: user handles tasks · notify: show toast/sound (owners only get the bell count)
- * userId / seeAll: waiters are alerted for their own and unassigned requests; managers for all
+ * userId / seeAll: every service screen hears new guest requests (whoever is free can go); a reassignment after a
+ * missed acknowledgement rings only the new waiter and managers
  * onNew(tasks): called with fresh requests that the manager's switches allow
  */
 export function useTaskAlerts({ enabled, notify, userId, seeAll, onNew }) {
@@ -55,7 +57,8 @@ export function useTaskAlerts({ enabled, notify, userId, seeAll, onNew }) {
     const cat = CATEGORY[task.type];
     if (!c.enabled || !c.notify || !cat) return false;
     if (c.prefs && c.prefs[cat] === false) return false;
-    return c.seeAll || !task.assignee_id || String(task.assignee_id) === String(c.userId);
+    if (!task.reassigned) return true;
+    return c.seeAll || String(task.assignee_id) === String(c.userId);
   };
 
   useRealtime("task.new", (m) => {
@@ -64,7 +67,7 @@ export function useTaskAlerts({ enabled, notify, userId, seeAll, onNew }) {
     const fresh = !seen.has(id);
     seen.add(id);
     if (fresh) setCount((n) => n + 1);
-    if ((fresh || task.repeat) && allowed(task)) cb.current?.([task]);
+    if ((fresh || task.repeat || task.reassigned) && allowed(task)) cb.current?.([task]);
   });
 
   useEffect(() => {
