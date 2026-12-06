@@ -9,3 +9,6 @@ backend/tests
 *.html
 !frontend/index.html
 .claude
+
+# design docs and screenshots are not needed in the image (keeps builds fast)
+docs/

@@ -31,9 +31,11 @@ def env():
     import os
     live = os.environ["RESTONEX_LIVE_DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://", 1)
     admin = create_engine(live, isolation_level="AUTOCOMMIT")
+    # fresh database every run: the fixtures hold "today's" bills, which go stale on the next day otherwise
+    assert TEST_DB.endswith("_ai_test"), f"refusing to drop {TEST_DB}"
     with admin.connect() as c:
-        if not c.execute(text("SELECT 1 FROM pg_database WHERE datname = :d"), {"d": TEST_DB}).scalar():
-            c.execute(text(f'CREATE DATABASE "{TEST_DB}"'))
+        c.execute(text(f'DROP DATABASE IF EXISTS "{TEST_DB}" WITH (FORCE)'))
+        c.execute(text(f'CREATE DATABASE "{TEST_DB}"'))
     admin.dispose()
 
     from pathlib import Path
