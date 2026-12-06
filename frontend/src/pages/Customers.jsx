@@ -4,13 +4,15 @@ import { useAuth } from "../lib/auth";
 import { dateShort, dateTime, tk, tk0 } from "../lib/format";
 import { Badge, Empty, ErrorBox, Kpi, Loading, Modal, PageHead, Switch, Tabs, TakaInput, useData, useToast } from "../components/ui";
 import { MemberCard } from "../components/PayModal";
+import { useLang } from "../lib/i18n";
 
 export default function Customers() {
   const [tab, setTab] = useState("list");
+  const { t } = useLang();
   return (
     <>
-      <PageHead title="Customers" sub="Guests join the rewards card from the table QR or at the POS by confirming their email or WhatsApp number." />
-      <Tabs value={tab} onChange={setTab} tabs={[["list", "Members"], ["offers", "Offers"], ["rules", "Tiers & points"]]} />
+      <PageHead title={t("customers")} sub={t("customers_sub")} />
+      <Tabs value={tab} onChange={setTab} tabs={[["list", "Members"], ["offers", "Offers · setup"], ["rules", "Tiers & points · setup"]]} />
       {tab === "list" && <Members />}
       {tab === "offers" && <Offers />}
       {tab === "rules" && <Rules />}

@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { ADMIN_BN, ADMIN_EN } from "./strings";
 
 const DICT = {
   en: {
@@ -42,6 +43,12 @@ const DICT = {
   },
 };
 
+// Staff-app wording (lib/strings.js) is layered over the original keys; existing keys keep working.
+Object.assign(DICT.en, ADMIN_EN);
+Object.assign(DICT.bn, ADMIN_BN);
+
+const fill = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m)) : s);
+
 const LangCtx = createContext(null);
 
 export function LangProvider({ children }) {
@@ -50,7 +57,7 @@ export function LangProvider({ children }) {
     localStorage.setItem("rnx_lang", lang);
     document.documentElement.lang = lang;
   }, [lang]);
-  const t = (k) => DICT[lang][k] ?? DICT.en[k] ?? k;
+  const t = useCallback((k, vars) => fill(DICT[lang][k] ?? DICT.en[k] ?? k, vars), [lang]);
   return <LangCtx.Provider value={{ lang, setLang, t }}>{children}</LangCtx.Provider>;
 }
 

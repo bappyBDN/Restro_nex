@@ -4,6 +4,7 @@ import { useAuth } from "../lib/auth";
 import { METHOD_LABEL, tk } from "../lib/format";
 import { Badge, Modal, TakaInput, useApproval, useToast } from "./ui";
 import Receipt from "./Receipt";
+import { useLang } from "../lib/i18n";
 
 const METHODS = [["CASH", "Cash"], ["BKASH", "bKash"], ["NAGAD", "Nagad"], ["BANGLA_QR", "Bangla QR"], ["CARD", "Card"]];
 
@@ -87,6 +88,8 @@ export default function PayModal({ target, title, onClose, onDone }) {
   const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState(null);
+  const [picking, setPicking] = useState(false);
+  const { t } = useLang();
 
   const body = useMemo(() => ({ ...target, customer_id: customer?.customer_id || null, discount_pct: discountPct, redeem_points: redeem, offer_id: offerId }),
     [target, customer, discountPct, redeem, offerId]);
@@ -108,20 +111,26 @@ export default function PayModal({ target, title, onClose, onDone }) {
   const due = total - paid;
   useEffect(() => { setAmount(Math.max(0, due)); }, [due]);
 
-  const addTender = () => {
-    if (amount <= 0) return toast("Enter an amount", "err");
-    if (method !== "CASH" && !ref.trim()) return toast(`Enter the ${METHOD_LABEL[method]} transaction ID / approval code`, "err");
-    if (method === "CASH") setTenders([...tenders, { method, amount_paisa: Math.min(amount, due), tendered_paisa: amount }]);
-    else setTenders([...tenders, { method, amount_paisa: Math.min(amount, due), reference: ref.trim() }]);
+  const tenderFor = (amt) => (method === "CASH"
+    ? { method, amount_paisa: Math.min(amt, due), tendered_paisa: amt }
+    : { method, amount_paisa: Math.min(amt, due), reference: ref.trim() });
+  const addTender = (amt = amount) => {
+    if (amt <= 0) return toast(t("enter_amount"), "err");
+    if (method !== "CASH" && !ref.trim()) return toast(t("enter_trx", { m: METHOD_LABEL[method] }), "err");
+    setTenders([...tenders, tenderFor(amt)]);
     setRef("");
   };
+  // A single payment that covers the whole bill can be finalized without pressing "Add" first.
+  const autoTender = !tenders.length && total > 0 && amount >= due && (method === "CASH" || ref.trim()) ? [tenderFor(amount)] : null;
+  const canFinish = !!pv && ((due === 0 && tenders.length > 0) || !!autoTender);
 
   const finish = async () => {
     setBusy(true);
     try {
-      const inv = await approve((pin) => post("/billing/invoices", { ...body, payments: tenders, approver_pin: pin }),
+      const payments = tenders.length ? tenders : autoTender;
+      const inv = await approve((pin) => post("/billing/invoices", { ...body, payments, approver_pin: pin }),
         discountPct > 10 ? `A ${discountPct}% discount needs a manager's approval.` : undefined);
-      toast(`Invoice ${inv.serial} paid`);
+      toast(t("invoice_paid", { s: inv.serial }));
       setReceipt(inv);
       onDone?.(inv);
     } catch (e) {
@@ -137,7 +146,7 @@ export default function PayModal({ target, title, onClose, onDone }) {
 
   return (
     <Modal wide title={title} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn pri lg" disabled={busy || !pv || due !== 0 || !tenders.length} onClick={finish}>{busy ? "Saving…" : `Finalize invoice · ${tk(total)}`}</button></>}>
+      footer={<><button type="button" className="btn ghost" onClick={onClose}>{t("cancel")}</button><button type="button" className="btn pri lg" disabled={busy || !canFinish} onClick={finish}>{busy ? t("saving") : t("finalize", { t: tk(total) })}</button></>}>
       {err && <div className="errbox" style={{ marginBottom: 12 }}>{err}</div>}
       {!pv ? <div className="page-loading"><span className="spin" /></div> : (
         <div className="grid g2">
@@ -153,35 +162,37 @@ export default function PayModal({ target, title, onClose, onDone }) {
               <div className="r"><span>VAT {pv.bill.vat_rate_bp / 100}%</span><span>{tk(pv.bill.vat)}</span></div>
               <div className="r small muted"><span>Rounding (to ৳1)</span><span>{tk(pv.bill.rounding)}</span></div>
               <div className="r g"><span>Total</span><span>{tk(total)}</span></div>
-              {tenders.map((t, i) => <div key={i} className="r small"><span>{METHOD_LABEL[t.method]}{t.reference ? ` · ${t.reference}` : ""}{t.tendered_paisa > t.amount_paisa ? ` (given ${tk(t.tendered_paisa)}, change ${tk(t.tendered_paisa - t.amount_paisa)})` : ""}</span>
-                <span>−{tk(t.amount_paisa)} <a href="#" onClick={(e) => { e.preventDefault(); setTenders(tenders.filter((_, j) => j !== i)); }}>✕</a></span></div>)}
-              <div className="r" style={{ fontWeight: 700, color: due > 0 ? "var(--da)" : "var(--ok)" }}><span>{due > 0 ? "Remaining" : "Fully paid"}</span><span>{tk(Math.max(0, due))}</span></div>
+              {tenders.map((x, i) => <div key={i} className="r small"><span>{METHOD_LABEL[x.method]}{x.reference ? ` · ${x.reference}` : ""}{x.tendered_paisa > x.amount_paisa ? ` (${t("given_change", { g: tk(x.tendered_paisa), c: tk(x.tendered_paisa - x.amount_paisa) })})` : ""}</span>
+                <span>−{tk(x.amount_paisa)} <button type="button" className="ib-x" aria-label={`${t("remove")} ${METHOD_LABEL[x.method]}`} onClick={() => setTenders(tenders.filter((_, j) => j !== i))}>✕</button></span></div>)}
+              <div className="r" style={{ fontWeight: 700, color: due > 0 ? "var(--err)" : "var(--ok)" }}><span>{due > 0 ? t("remaining") : t("fully_paid")}</span><span>{tk(Math.max(0, due))}</span></div>
             </div>
             <div style={{ marginTop: 12 }}>
-              <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Payment</div>
-              <div className="chips" style={{ marginBottom: 8 }}>{METHODS.filter(([k]) => accepted.includes(k)).map(([k, l]) => <button key={k} className={`chip ${method === k ? "on" : ""}`} onClick={() => setMethod(k)}>{l}</button>)}</div>
-              <div className="row">
-                <TakaInput className="inp" style={{ width: 120 }} value={amount} onChange={setAmount} placeholder="Amount ৳" />
-                {method !== "CASH" && <input className="inp" style={{ flex: 1 }} placeholder="TrxID / approval code" value={ref} onChange={(e) => setRef(e.target.value)} />}
-                <button className="btn" disabled={due <= 0} onClick={addTender}>Add</button>
+              <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>{t("payment")}</div>
+              <div className="chips" role="group" aria-label={t("payment")} style={{ marginBottom: 8 }}>{METHODS.filter(([k]) => accepted.includes(k)).map(([k, l]) => <button key={k} type="button" aria-pressed={method === k} className={`chip ${method === k ? "on" : ""}`} onClick={() => setMethod(k)}>{l}</button>)}</div>
+              <div className="row w">
+                <TakaInput className="inp" style={{ width: 120 }} value={amount} onChange={setAmount} placeholder={t("amount")} aria-label={t("amount")} />
+                {method !== "CASH" && <input className="inp" style={{ flex: 1, minWidth: 150 }} placeholder={t("trx_ph")} aria-label={t("trx_ph")} value={ref} onChange={(e) => setRef(e.target.value)} />}
+                <button type="button" className="btn" disabled={due <= 0} onClick={() => addTender()}>{t("add")}</button>
               </div>
-              {method === "CASH" && due > 0 && <div className="row" style={{ marginTop: 6, gap: 6 }}>{[due, Math.ceil(due / 50000) * 50000, Math.ceil(due / 100000) * 100000].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
-                <button key={v} className="btn sm ghost" onClick={() => setAmount(v)}>{tk(v)}</button>))}<span className="small muted">Cash given → change is calculated</span></div>}
+              {method === "CASH" && due > 0 && <>
+                <div className="quick-cash">{[due, Math.ceil(due / 50000) * 50000, Math.ceil(due / 100000) * 100000].filter((v, i, a) => a.indexOf(v) === i).map((v) => (
+                  <button key={v} type="button" className="btn" onClick={() => addTender(v)}>{tk(v)}</button>))}</div>
+                <div className="small muted">{t("cash_hint")}</div></>}
             </div>
           </div>
           <div>
-            <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>Rewards card</div>
+            <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>{t("rewards")}</div>
             {customer ? (
               <>
                 <MemberCard c={pv.customer || customer} compact />
                 <div className="row small" style={{ margin: "6px 0 10px" }}>
-                  <span className="muted" style={{ flex: 1 }}>This bill earns about <b>{L.points_to_earn}</b> points</span>
-                  <a href="#" onClick={(e) => { e.preventDefault(); setCustomer(null); setRedeem(0); setOfferId(null); }}>Remove</a>
+                  <span className="muted" style={{ flex: 1 }}>{t("earn_pts", { n: L.points_to_earn })}</span>
+                  <button type="button" className="linkbtn" onClick={() => { setCustomer(null); setRedeem(0); setOfferId(null); setPicking(false); }}>{t("remove")}</button>
                 </div>
                 {L.max_redeemable > 0 && (
                   <div className="card" style={{ padding: 10, marginBottom: 10 }}>
-                    <div className="row small"><b style={{ flex: 1 }}>Pay with points</b><span className="muted">max {L.max_redeemable}</span></div>
-                    <input type="range" min={0} max={L.max_redeemable} value={redeem} onChange={(e) => setRedeem(+e.target.value)} style={{ width: "100%" }} />
+                    <div className="row small"><b style={{ flex: 1 }}>{t("pay_points")}</b><span className="muted">max {L.max_redeemable}</span></div>
+                    <input type="range" aria-label={t("pay_points")} min={0} max={L.max_redeemable} value={redeem} onChange={(e) => setRedeem(+e.target.value)} style={{ width: "100%" }} />
                     <div className="small">{redeem} points = <b>{tk(redeem * L.point_value_paisa)}</b> off</div>
                   </div>
                 )}
@@ -191,15 +202,15 @@ export default function PayModal({ target, title, onClose, onDone }) {
                     <div style={{ flex: 1 }}><b className="small">{o.title}</b><div className="small muted">{o.eligible ? `Saves ${tk(o.discount_paisa)}${o.points_cost ? ` · uses ${o.points_cost} pts` : ""}` : o.reason}</div></div>
                   </label>))}</div>}
               </>
-            ) : <CustomerPicker onPick={setCustomer} />}
-            <label className="field" style={{ marginTop: 14 }}>Discount
+            ) : picking ? <CustomerPicker onPick={setCustomer} /> : <button type="button" className="btn block" onClick={() => setPicking(true)}>{t("add_card")}</button>}
+            <label className="field" style={{ marginTop: 14 }}>{t("discount")}
               <select value={discountPct} onChange={(e) => setDiscountPct(+e.target.value)}>
-                <option value={0}>No discount</option>
-                {can("billing.discount") && [5, 10].map((v) => <option key={v} value={v}>{v}% (cashier limit)</option>)}
-                {[15, 20, 50, 100].map((v) => <option key={v} value={v}>{v === 100 ? "Complimentary" : `${v}%`} — manager PIN</option>)}
+                <option value={0}>{t("no_discount")}</option>
+                {can("billing.discount") && [5, 10].map((v) => <option key={v} value={v}>{t("cashier_limit", { p: v })}</option>)}
+                {[15, 20, 50, 100].map((v) => <option key={v} value={v}>{t("mgr_pin", { p: v === 100 ? t("comp") : `${v}%` })}</option>)}
               </select>
             </label>
-            <div className="small muted">Digital payments are recorded with the provider's transaction ID; cash and card work at any time.</div>
+            <div className="small muted">{t("digital_hint")}</div>
           </div>
         </div>
       )}

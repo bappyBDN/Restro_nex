@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Menu · Oak &amp; Ember</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="i-wifi" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M1.88 5C5 2.5 10 2.5 13.12 5M3.75 7.5C5.62 5.62 9.38 5.62 11.25 7.5M5.62 10C6.88 8.75 8.12 8.75 9.38 10M7.5 12.5L7.51 12.5"/></symbol>
+    <symbol id="i-seat" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M3.33 2.67L3.33 8.67L12.67 8.67L12.67 2.67M3.33 6L12.67 6M4.67 8.67L4.67 13.33M11.33 8.67L11.33 13.33M2 8.67L14 8.67"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M3.96 9.5L15.04 9.5M11.08 5.54L15.04 9.5L11.08 13.46"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 21 21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M3.5 2.62L3.5 8.75M6.12 2.62L6.12 8.75M8.75 2.62L8.75 8.75M3.5 6.12L8.75 6.12M6.12 8.75L6.12 18.38M14.88 2.62L14.88 18.38M14.88 2.62C10.5 6.12 10.5 10.5 14.88 10.5"/></symbol>
+    <symbol id="i-orders" viewBox="0 0 21 21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M5.25 2.62L15.75 2.62L15.75 18.38L13.12 16.62L10.5 18.38L7.88 16.62L5.25 18.38L5.25 2.62M7.88 7L13.12 7M7.88 10.5L13.12 10.5"/></symbol>
+    <symbol id="i-rewards" viewBox="0 0 21 21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M2.62 7L18.38 7L18.38 10.5L2.62 10.5L2.62 7M4.38 10.5L4.38 18.38L16.62 18.38L16.62 10.5M10.5 7L10.5 18.38M10.5 7C3.5 7.88 4.38 0.88 7.88 2.63C9.62 3.5 10.5 7 10.5 7C17.5 7.88 16.62 0.88 13.12 2.63C11.38 3.5 10.5 7 10.5 7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M15.83 15.83L11.87 11.87M13.46 7.92C13.46 8.64 13.31 9.37 13.04 10.04C12.76 10.71 12.35 11.32 11.84 11.84C11.32 12.35 10.71 12.76 10.04 13.04C9.37 13.31 8.64 13.46 7.92 13.46C7.19 13.46 6.47 13.31 5.8 13.04C5.12 12.76 4.51 12.35 4 11.84C3.48 11.32 3.08 10.71 2.8 10.04C2.52 9.37 2.37 8.64 2.38 7.92C2.38 6.45 2.96 5.04 4 4C5.04 2.96 6.45 2.37 7.92 2.38C9.39 2.37 10.8 2.96 11.84 4C12.87 5.04 13.46 6.45 13.46 7.92"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 19 19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M3.17 5.54L15.83 5.54M3.17 13.46L15.83 13.46M7.13 3.17L7.13 7.92M11.88 11.08L11.88 15.83"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M10 4.17L10 15.83M4.17 10L15.83 10"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M15 8.75L15 15L18.75 17.5M27.5 15C27.5 18.32 26.18 21.49 23.84 23.84C21.49 26.18 18.32 27.5 15 27.5C11.68 27.5 8.51 26.18 6.16 23.84C3.82 21.49 2.5 18.32 2.5 15C2.5 11.68 3.82 8.51 6.16 6.16C8.51 3.82 11.68 2.5 15 2.5C18.32 2.5 21.49 3.82 23.84 6.16C26.18 8.51 27.5 11.68 27.5 15"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 23 23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M4.79 16.29L18.21 16.29L16.29 13.42L16.29 8.62C16.29 7.35 15.79 6.14 14.89 5.24C13.99 4.34 12.77 3.83 11.5 3.83C10.23 3.83 9.01 4.34 8.11 5.24C7.21 6.14 6.71 7.35 6.71 8.62L6.71 13.42L4.79 16.29M9.58 19.17L13.42 19.17"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path vector-effect="non-scaling-stroke" d="M3 8L21 8L21 12L3 12L3 8M5 12L5 21L19 21L19 12M12 8L12 21M12 8C4 9 5 1 9 3C11 4 12 8 12 8C20 9 19 1 15 3C13 4 12 8 12 8"/></symbol>
+  </svg>
+
+  <main class="screen" data-screen="menu">
+    <!-- Status bar (mock, for the design preview) -->
+    <div class="status-bar">
+      <span>9:41</span>
+      <span class="status-bar__icons"><svg class="icon" aria-hidden="true"><use href="#i-wifi"/></svg><span aria-hidden="true">▰</span></span>
+    </div>
+
+    <!-- Restaurant header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand__name">oak &amp; ember</div>
+        <div class="brand__tagline">FIRE. FOOD. GOOD COMPANY.</div>
+      </div>
+      <a class="table-chip" href="table.html"><svg class="icon" aria-hidden="true"><use href="#i-seat"/></svg><span>Table 08</span></a>
+    </header>
+
+    <!-- Scrollable page content -->
+    <div class="content">
+      <div class="content__inner content__inner--tight">
+        <section class="intro">
+          <span class="eyebrow">PULL UP A CHAIR</span>
+          <h1 class="intro__title intro__title--sm">Good food. Great mood.</h1>
+          <p class="intro__meta"><span>Dine-in at Table 08</span><span>•</span><span>Kitchen open until 11 pm</span></p>
+        </section>
+
+        <label class="search">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+          <input class="search__input" type="search" placeholder="What are you craving?">
+          <button class="search__filter" type="button" aria-label="Filters"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg></button>
+        </label>
+
+        <div class="chips" role="tablist">
+          <button class="chip is-active" type="button">All items</button>
+          <button class="chip" type="button">Discounts</button>
+          <button class="chip" type="button">Set menus</button>
+        </div>
+
+        <a class="offer" href="#">
+          <div class="offer__copy">
+            <span class="offer__eyebrow">A LITTLE LUNCH LOVE</span>
+            <span class="offer__title">Big flavour. 20% less.</span>
+            <span class="offer__text">Weekday favourites · 12–4 pm</span>
+          </div>
+          <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
+        </a>
+
+        <nav class="categories" aria-label="Food categories">
+          <a class="category is-active" href="#">Popular</a>
+          <a class="category" href="#">Burgers</a>
+          <a class="category" href="#">Pizza</a>
+          <a class="category" href="#">Sides</a>
+          <a class="category" href="#">Drinks</a>
+        </nav>
+
+        <div class="section-heading">
+          <h2 class="section-heading__title">The crowd favourites</h2>
+          <span class="section-heading__count">04 dishes</span>
+        </div>
+
+        <div class="dish-grid">
+          <article class="dish">
+            <img class="dish__photo" src="assets/img/smoky-beef-burger.jpg" alt="Smoky beef burger">
+            <div class="dish__body">
+              <span class="dish__tag dish__tag--deal">20% OFF</span>
+              <h3 class="dish__name">Smoky beef burger</h3>
+              <p class="dish__desc">Flame-grilled · Cheddar</p>
+              <div class="dish__footer">
+                <div class="dish__price">
+                  <span class="price">৳450</span>
+              <span class="price price--was">৳560</span>
+                </div>
+                <button class="add-btn" type="button" aria-label="Add Smoky beef burger to cart"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+              </div>
+            </div>
+          </article>
+          <article class="dish">
+            <img class="dish__photo" src="assets/img/basil-margherita.jpg" alt="Basil margherita">
+            <div class="dish__body">
+              <span class="dish__tag">CHEF’S PICK</span>
+              <h3 class="dish__name">Basil margherita</h3>
+              <p class="dish__desc">Fresh basil · Mozzarella</p>
+              <div class="dish__footer">
+                <div class="dish__price">
+                  <span class="price">৳590</span>
+                </div>
+                <button class="add-btn" type="button" aria-label="Add Basil margherita to cart"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+              </div>
+            </div>
+          </article>
+          <article class="dish">
+            <img class="dish__photo" src="assets/img/garden-crunch-bowl.jpg" alt="Garden crunch bowl">
+            <div class="dish__body">
+              <span class="dish__tag">VEGETARIAN</span>
+              <h3 class="dish__name">Garden crunch bowl</h3>
+              <p class="dish__desc">Seasonal greens · Feta</p>
+              <div class="dish__footer">
+                <div class="dish__price">
+                  <span class="price">৳320</span>
+                </div>
+                <button class="add-btn" type="button" aria-label="Add Garden crunch bowl to cart"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+              </div>
+            </div>
+          </article>
+          <article class="dish">
+            <img class="dish__photo" src="assets/img/truffle-parmesan-fries.jpg" alt="Truffle parmesan fries">
+            <div class="dish__body">
+              <span class="dish__tag">TO SHARE</span>
+              <h3 class="dish__name">Truffle parmesan fries</h3>
+              <p class="dish__desc">Crispy fries · Truffle oil</p>
+              <div class="dish__footer">
+                <div class="dish__price">
+                  <span class="price">৳250</span>
+                </div>
+                <button class="add-btn" type="button" aria-label="Add Truffle parmesan fries to cart"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <section class="set-menus">
+          <h2 class="set-menus__title">Better together</h2>
+          <article class="set-card">
+            <img class="set-card__photo" src="assets/img/lunch-for-two.jpg" alt="Lunch for two set menu">
+            <div class="set-card__body">
+              <span class="set-card__eyebrow">THE LUNCH DUO · SAVE ৳180</span>
+              <h3 class="set-card__title">Two appetites. One happy table.</h3>
+              <p class="set-card__text">2 smoky burgers + fries to share + 2 lemonades</p>
+              <div class="set-card__footer">
+                <span class="set-card__price">৳1,190</span>
+                <button class="set-card__add" type="button">Add set&nbsp;&nbsp;+</button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <aside class="card card--cream note-card">
+          <h3 class="note-card__title">Made with care, served with love.</h3>
+          <p class="note-card__text">Allergies or dietary needs? Let your server know before ordering.</p>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Cart + bottom navigation -->
+    <footer class="dock">
+      <button class="cart-bar" type="button">
+        <span class="cart-bar__qty">2</span>
+        <span class="cart-bar__label">View order</span>
+        <span class="cart-bar__total">৳770</span>
+        <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
+      </button>
+      <nav class="tabbar" aria-label="Main">
+        <a class="tabbar__item is-active" href="index.html" aria-current="page">
+          <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+          <span>Menu</span>
+        </a>
+        <a class="tabbar__item" href="orders.html">
+          <svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg>
+          <span>Orders</span>
+        </a>
+        <a class="tabbar__item" href="table.html">
+          <svg class="icon" aria-hidden="true"><use href="#i-seat"/></svg>
+          <span>Seating</span>
+        </a>
+        <a class="tabbar__item" href="rewards.html">
+          <svg class="icon" aria-hidden="true"><use href="#i-rewards"/></svg>
+          <span>Rewards</span>
+        </a>
+      </nav>
+      <div class="home-indicator" aria-hidden="true"></div>
+    </footer>
+  </main>
+</body>
+</html>

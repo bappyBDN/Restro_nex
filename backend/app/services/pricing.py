@@ -4,6 +4,7 @@ Order of operations: lines → discount → service charge → VAT → round hal
 """
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,6 +28,26 @@ def calc_bill(subtotal: int, discount: int, sc_bp: int, vat_bp: int) -> dict:
         "subtotal": subtotal, "discount": discount, "service_charge": sc, "vat": vat,
         "rounding": total - raw, "total": total, "vat_rate_bp": vat_bp, "service_charge_bp": sc_bp,
     }
+
+
+def discount_active(item: MenuItem, now: datetime | None = None) -> bool:
+    if not item.discount_kind or not item.discount_value:
+        return False
+    now = now or datetime.now(timezone.utc)
+    if item.discount_starts_at and now < item.discount_starts_at:
+        return False
+    if item.discount_ends_at and now >= item.discount_ends_at:
+        return False
+    return True
+
+
+def discounted(price: int, item: MenuItem, now: datetime | None = None) -> int:
+    """Price of one dish/size after the item's discount (if running). Never below ৳0; whole paisa, half-up."""
+    if not discount_active(item, now):
+        return price
+    if item.discount_kind == "PERCENT":
+        return max(0, price - _pct(price, int(item.discount_value) * 100))
+    return max(0, price - int(item.discount_value))
 
 
 @dataclass
@@ -94,7 +115,8 @@ def price_lines(db: Session, tenant_id: uuid.UUID, lines: list[dict]) -> list[Pr
                 raise ApiError(400, "VALIDATION_FAILED", f"Too many choices for {g.name_en}")
             chosen += [(g, o) for o in sel]
 
-        unit = (variant.price_paisa if variant else item.base_price_paisa) + sum(o.price_delta_paisa for _, o in chosen)
+        list_price = variant.price_paisa if variant else item.base_price_paisa
+        unit = discounted(list_price, item) + sum(o.price_delta_paisa for _, o in chosen)
         parts = []
         if variant and len(variants) > 1:
             parts.append(variant.name)

@@ -3,12 +3,14 @@ import { get, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { dateTime } from "../lib/format";
 import { Badge, Loading, Modal, PageHead, Switch, Tabs, useData, useToast } from "../components/ui";
+import { useLang } from "../lib/i18n";
 
 export default function Staff() {
   const [tab, setTab] = useState("people");
+  const { t } = useLang();
   return (
     <>
-      <PageHead title="Staff & Roles" sub="Give each person a role. The server checks the role's permissions on every action — hiding a button is never the only protection." />
+      <PageHead title={t("staff")} sub={t("staff_sub")} />
       <Tabs value={tab} onChange={setTab} tabs={[["people", "Staff accounts"], ["roles", "Roles & permissions"]]} />
       {tab === "people" ? <People /> : <Roles />}
     </>

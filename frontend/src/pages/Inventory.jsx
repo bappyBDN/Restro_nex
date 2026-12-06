@@ -3,11 +3,13 @@ import { get, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { dateShort, dateTime, tk, tk0 } from "../lib/format";
 import { Badge, Empty, Kpi, Loading, Modal, PageHead, Tabs, TakaInput, useApproval, useData, useToast } from "../components/ui";
+import { useLang } from "../lib/i18n";
 
 const fmtQ = (q, u) => (u === "pcs" ? `${Math.round(q)} pcs` : Math.abs(q) >= 1000 ? `${(q / 1000).toFixed(2).replace(/\.?0+$/, "")} ${u === "g" ? "kg" : "L"}` : `${Math.round(q)} ${u}`);
 const per = (u) => (u === "pcs" ? "pc" : u === "g" ? "kg" : "L");
 
 export default function Inventory() {
+  const { t } = useLang();
   const { can } = useAuth();
   const [tab, setTab] = useState("stock");
   const ings = useData(() => get("/inventory/ingredients"), [tab]);
@@ -15,8 +17,8 @@ export default function Inventory() {
   const manage = can("inventory.manage");
   return (
     <>
-      <PageHead title="Inventory" sub="Stock is reduced automatically when the kitchen marks a dish ready, using each recipe.">
-        {manage && <><button className="btn" onClick={() => setModal("waste")}>Record waste</button><button className="btn" onClick={() => setModal("count")}>Count stock</button><button className="btn pri" onClick={() => setModal("buy")}>Receive goods</button></>}
+      <PageHead title={t("inventory")} sub={t("inv_sub")}>
+        {manage && <><button className="btn" onClick={() => setModal("waste")}>{t("record_waste")}</button><button className="btn" onClick={() => setModal("count")}>{t("count_stock")}</button><button className="btn pri" onClick={() => setModal("buy")}>{t("receive_goods")}</button></>}
       </PageHead>
       <Tabs value={tab} onChange={setTab} tabs={[["stock", "Stock on hand"], ["ledger", "Stock ledger"], ["purchases", "Purchases & suppliers"]]} />
       {tab === "stock" && <Stock ings={ings} manage={manage} />}
@@ -48,7 +50,7 @@ function Stock({ ings, manage }) {
         <Kpi l="Out of stock" v={d.filter((i) => i.stock <= 0).length} />
       </div>
       <div className="card"><div className="hd"><h3>Ingredients</h3><span className="sp" />{manage && <button className="btn sm" onClick={() => setEd({ name: "", unit: "g", unit_cost_paisa: 0, min_stock: 0 })}>Add ingredient</button>}</div><div className="table-wrap"><table className="t"><thead><tr><th>Ingredient</th><th>Status</th><th className="r">In stock</th><th className="r">Minimum</th><th style={{ width: 140 }}>Level</th><th>Unit</th><th className="r">Unit cost</th><th className="r">Value</th><th>Last supplier</th><th /></tr></thead><tbody>
-        {d.map((i) => {
+        {[...d].sort((a, b) => (b.stock <= 0) - (a.stock <= 0) || Number(!!b.low) - Number(!!a.low)).map((i) => {
           const lvl = Math.max(0, Math.min(100, (i.stock / Math.max(1, i.min_stock * 3)) * 100));
           const status = i.stock <= 0 ? ["da", "Out of stock"] : i.low ? ["wa", "Low"] : ["ok", "In stock"];
           return (

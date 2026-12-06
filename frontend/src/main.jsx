@@ -4,19 +4,23 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
 import { LangProvider } from "./lib/i18n";
-import { ApprovalProvider, ToastProvider } from "./components/ui";
+import { ApprovalProvider, DialogProvider, ToastProvider } from "./components/ui";
 import "./styles.css";
+import "./admin.css";
+import "./theme-wood.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <BrowserRouter>
       <LangProvider>
         <ToastProvider>
+          <DialogProvider>
           <ApprovalProvider>
             <AuthProvider>
               <App />
             </AuthProvider>
           </ApprovalProvider>
+          </DialogProvider>
         </ToastProvider>
       </LangProvider>
     </BrowserRouter>

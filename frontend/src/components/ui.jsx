@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { label } from "../lib/format";
+import { useLang } from "../lib/i18n";
 
 /* ---------- icons (from the prototype) ---------- */
 const IC = {
@@ -20,6 +21,17 @@ const IC = {
   cost: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M14 10h2M8 14h2M14 14h2M8 18h8"/>',
   ai: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/>',
   guest: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  focus: '<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>',
+  out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a1 1 0 0 0 1 .8h9.7a1 1 0 0 0 1-.8L21 7H6"/>',
+  bill: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
 };
 export const Icon = ({ k, s = 18 }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
@@ -51,16 +63,39 @@ export function ToastProvider({ children }) {
 export const useToast = () => useContext(ToastCtx);
 
 /* ---------- modal ---------- */
+let modalSeq = 0;
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 export function Modal({ title, onClose, children, footer, wide }) {
+  const box = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const [id] = useState(() => `mdl-${++modalSeq}`);
   useEffect(() => {
-    const k = (e) => e.key === "Escape" && onClose?.();
+    const prev = document.activeElement;
+    // first field (or the dialog itself) gets focus; Tab stays inside; focus returns to the opener on close
+    const el = box.current;
+    const first = el?.querySelector(".mb " + FOCUSABLE.split(", ").join(", .mb ")) || el;
+    first?.focus({ preventScroll: true });
+    const k = (e) => {
+      if (!el || !el.isConnected) return;
+      const stack = document.querySelectorAll(".ovl.on");
+      if (stack[stack.length - 1] !== el.parentElement) return; // only the top-most dialog reacts
+      if (e.key === "Escape") { e.stopPropagation(); close.current?.(); }
+      if (e.key === "Tab") {
+        const nodes = [...el.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null);
+        if (!nodes.length) return;
+        const a = nodes[0], b = nodes[nodes.length - 1];
+        if (e.shiftKey && document.activeElement === a) { e.preventDefault(); b.focus(); }
+        else if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus(); }
+      }
+    };
     window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+    return () => { window.removeEventListener("keydown", k); if (prev?.isConnected) prev.focus?.({ preventScroll: true }); };
+  }, []);
   return (
     <div className="ovl on" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={`modal ${wide ? "wide" : ""}`}>
-        <div className="mh"><h2>{title}</h2><button className="x" onClick={onClose} aria-label="Close">×</button></div>
+      <div ref={box} className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+        <div className="mh"><h2 id={id}>{title}</h2><button className="x" onClick={onClose} aria-label="Close">×</button></div>
         <div className="mb">{children}</div>
         {footer && <div className="mf">{footer}</div>}
       </div>
@@ -76,6 +111,7 @@ export function ApprovalProvider({ children }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const { t } = useLang();
 
   // run(fn): calls fn(null); if the server answers APPROVAL_REQUIRED, asks for a PIN and calls fn(pin).
   const run = useCallback(async (fn, reason) => {
@@ -95,10 +131,10 @@ export function ApprovalProvider({ children }) {
       req.resolve(r);
       setReq(null);
       setPin("");
-      toast("Approved");
+      toast(t("appr_ok"));
     } catch (e) {
       if (e.code === "APPROVAL_DENIED" || e.code === "APPROVAL_REQUIRED") {
-        setErr("PIN not accepted. Try again.");
+        setErr(t("appr_bad"));
         setPin("");
       } else {
         req.reject(e);
@@ -127,12 +163,12 @@ export function ApprovalProvider({ children }) {
     <ApprovalCtx.Provider value={run}>
       {children}
       {req && (
-        <Modal title="Manager approval needed" onClose={cancel}>
+        <Modal title={t("appr_title")} onClose={cancel}>
           <p>{req.reason}</p>
-          <p className="small muted">A different person with authority must enter their PIN (four-eyes rule).</p>
+          <p className="small muted">{t("appr_rule")}</p>
           <div className="dots">{[0, 1, 2, 3].map((i) => <i key={i} className={i < pin.length ? "f" : ""} />)}</div>
           <div className="pin">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, "C", 0, "⌫"].map((k) => <button key={k} onClick={() => key(String(k))}>{k}</button>)}
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, "C", 0, "⌫"].map((k) => <button key={k} type="button" aria-label={k === "⌫" ? "Delete digit" : k === "C" ? "Clear" : String(k)} onClick={() => key(String(k))}>{k}</button>)}
           </div>
           <div className="small" style={{ color: "var(--da)", textAlign: "center", marginTop: 8 }}>{err}{busy && <span className="spin" />}</div>
         </Modal>
@@ -154,7 +190,11 @@ const STATUS_TEXT = { PLACED: "New", ACCEPTED: "Accepted", PREPARING: "Preparing
   CANCELLED: "Cancelled", IN_PROGRESS: "Preparing", PARTIALLY_READY: "Partly ready", FULFILLED: "Served", CLOSED: "Completed",
   ASSIGNED: "Assigned", ACKNOWLEDGED: "Acknowledged", COMPLETED: "Done", ESCALATED: "Escalated", REASSIGNED: "Reassigned",
   SIMULATED: "Simulated", QUEUED: "Queued", SUBMITTED: "Awaiting approval" };
-export const Status = ({ s }) => <span className={`badge ${BADGE[s] || "b-n"}`}>{STATUS_TEXT[s] || label(s)}</span>;
+export function Status({ s }) {
+  const { lang, t } = useLang();
+  const txt = lang === "bn" && t(`st_${s}`) !== `st_${s}` ? t(`st_${s}`) : STATUS_TEXT[s] || label(s);
+  return <span className={`badge ${BADGE[s] || "b-n"}`}>{txt}</span>;
+}
 export const Badge = ({ kind = "n", children }) => <span className={`badge b-${kind}`}>{children}</span>;
 
 export function Kpi({ l, v, d, cls = "", small }) {
@@ -183,9 +223,93 @@ export function Thumb({ src, w = 320, className = "", style, alt = "" }) {
     </div>
   );
 }
-export const Tabs = ({ tabs, value, onChange }) => (
-  <div className="tabs">{tabs.map(([k, l]) => <a key={k} className={value === k ? "on" : ""} onClick={() => onChange(k)}>{l}</a>)}</div>
+/** Tabs: [key, label, optional count]. Real buttons with arrow-key movement. */
+export function Tabs({ tabs, value, onChange, label: aria }) {
+  const keys = (e, i) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const n = tabs[(i + d + tabs.length) % tabs.length][0];
+    onChange(n);
+    e.currentTarget.parentElement.querySelector(`[data-k="${n}"]`)?.focus();
+  };
+  return (
+    <div className="tabs" role="tablist" aria-label={aria}>{tabs.map(([k, l, n], i) => (
+      <button key={k} type="button" role="tab" data-k={k} aria-selected={value === k} tabIndex={value === k ? 0 : -1}
+        className={value === k ? "on" : ""} onClick={() => onChange(k)} onKeyDown={(e) => keys(e, i)}>
+        {l}{n ? <span className="tab-n num">{n}</span> : null}
+      </button>))}
+    </div>
+  );
+}
+
+/** Secondary content that stays out of the way until asked for. */
+export const Disclosure = ({ title, children, open, className = "" }) => (
+  <details className={`disc ${className}`} open={open}>
+    <summary><Icon k="chev" s={16} /><span>{title}</span></summary>
+    <div className="disc-b">{children}</div>
+  </details>
 );
+
+export const Skeleton = ({ h = 16, w = "100%", r }) => <span className="skel" style={{ height: h, width: w, borderRadius: r }} aria-hidden="true" />;
+export const PageSkeleton = () => (
+  <div className="page-skel" aria-busy="true" aria-label="Loading">
+    <Skeleton h={30} w="40%" /><Skeleton h={14} w="60%" />
+    <div className="page-skel-row"><Skeleton h={92} /><Skeleton h={92} /><Skeleton h={92} /></div>
+    <Skeleton h={260} />
+  </div>
+);
+
+/* ---------- in-app confirm / prompt (replaces window.confirm / window.prompt) ---------- */
+const DialogCtx = createContext(null);
+export function DialogProvider({ children }) {
+  const [d, setD] = useState(null);
+  const [vals, setVals] = useState({});
+  const [miss, setMiss] = useState(false);
+  const { t } = useLang();
+  const open = useCallback((opts) => new Promise((resolve) => {
+    setVals(Object.fromEntries((opts.fields || []).map((f) => [f.k, f.value ?? ""])));
+    setMiss(false);
+    setD({ ...opts, resolve });
+  }), []);
+  const api = useRef({
+    confirm: (o) => open({ ...o, kind: "confirm" }),
+    form: (o) => open({ ...o, kind: "form" }),
+    prompt: (o) => open({ ...o, kind: "form", fields: [{ k: "v", label: o.label, placeholder: o.placeholder, value: o.value, required: o.required !== false, multiline: o.multiline }] })
+      .then((r) => (r ? r.v : null)),
+  }).current;
+  const done = (r) => { d.resolve(r); setD(null); };
+  const ok = () => {
+    if (d.kind === "confirm") return done(true);
+    if ((d.fields || []).some((f) => f.required && !String(vals[f.k] || "").trim())) return setMiss(true);
+    done(Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, String(v).trim()])));
+  };
+  return (
+    <DialogCtx.Provider value={api}>
+      {children}
+      {d && (
+        <Modal title={d.title} onClose={() => done(d.kind === "confirm" ? false : null)}
+          footer={<><button type="button" className="btn ghost" onClick={() => done(d.kind === "confirm" ? false : null)}>{d.cancelLabel || t("cancel")}</button>
+            <button type="button" className={`btn pri ${d.danger ? "dan" : ""}`} onClick={ok}>{d.okLabel || t("confirm")}</button></>}>
+          {d.body && <p style={{ marginTop: 0 }}>{d.body}</p>}
+          {d.kind === "form" && (
+            <form onSubmit={(e) => { e.preventDefault(); ok(); }}>
+              {d.fields.map((f) => (
+                <label key={f.k} className="field">{f.label}
+                  {f.multiline
+                    ? <textarea value={vals[f.k]} placeholder={f.placeholder} maxLength={f.max || 300} onChange={(e) => setVals({ ...vals, [f.k]: e.target.value })} />
+                    : <input value={vals[f.k]} placeholder={f.placeholder} maxLength={f.max || 120} onChange={(e) => setVals({ ...vals, [f.k]: e.target.value })} />}
+                  {miss && f.required && !String(vals[f.k] || "").trim() && <span className="hint err-t">{t("required_field")}</span>}
+                </label>))}
+              <button type="submit" hidden />
+            </form>
+          )}
+        </Modal>
+      )}
+    </DialogCtx.Provider>
+  );
+}
+export const useDialog = () => useContext(DialogCtx);
 export const Switch = ({ on, onChange, title }) => (
   <button type="button" className={`sw ${on ? "on" : ""}`} onClick={() => onChange(!on)} aria-pressed={on} title={title} />
 );
@@ -227,7 +351,7 @@ export function useNow(ms = 1000) {
   return n;
 }
 
-export const ErrorBox = ({ error }) => (error ? <div className="errbox">{error.message}</div> : null);
+export const ErrorBox = ({ error, onRetry }) => (error ? <div className="errbox" role="alert"><span className="sp">{error.message}</span>{onRetry && <button type="button" className="btn sm" onClick={onRetry}>Try again</button>}</div> : null);
 
 /* money input in taka (stores paisa) */
 export function TakaInput({ value, onChange, ...rest }) {
