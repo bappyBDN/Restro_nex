@@ -3,23 +3,25 @@ import { get, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { dateTime, label } from "../lib/format";
 import { Badge, Empty, Kpi, Loading, Modal, PageHead, Status, Switch, Tabs, useData, useToast } from "../components/ui";
+import { useLang } from "../lib/i18n";
 
 const AUD = { ALL_OPTED_IN: "All opted-in members", TIER: "A card tier", INACTIVE: "Not visited for N days", MIN_POINTS: "Members with at least N points" };
 const VARS = "{{name}} {{restaurant}} {{card}} {{balance}}";
 
 export default function Mailbox() {
+  const { t } = useLang();
   const [tab, setTab] = useState("outbox");
   const sum = useData(() => get("/mailbox/summary"), [tab]);
   const s = sum.data;
   return (
     <>
-      <PageHead title="Mailbox" sub="Every message sent to your customers, automatic and campaigns." />
+      <PageHead title={t("mailbox")} sub={t("mail_sub")} />
       {s && <>
         {!s.smtp_enabled && <div className="warnbox" style={{ marginBottom: 12 }}>Email sending isn't connected yet: messages are kept here as <b>Simulated</b>. Add SMTP details (e.g. Gmail app password, Zoho, Mailgun) in the backend <code>.env</code> to deliver for real. WhatsApp needs a WhatsApp Business API provider — WhatsApp messages are recorded here until one is connected.</div>}
         <div className="kpi-row section">
           <Kpi l="Reachable members" v={s.reachable_customers} d="Opted in + verified contact" />
           <Kpi l="Sent" v={s.counts.SENT || 0} d={s.smtp_enabled ? "Delivered via SMTP" : "SMTP not connected"} />
-          <Kpi l="Simulated" v={s.counts.SIMULATED || 0} d="Recorded, not delivered" />
+          <Kpi l="Not delivered (test mode)" v={s.counts.SIMULATED || 0} d="Recorded only — connect email/WhatsApp to deliver" />
           <Kpi l="Failed / queued" v={`${s.counts.FAILED || 0} / ${s.counts.QUEUED || 0}`} d="Retried automatically" />
         </div>
       </>}

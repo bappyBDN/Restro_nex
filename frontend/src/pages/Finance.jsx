@@ -1,21 +1,31 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useLang } from "../lib/i18n";
 import { download, get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { dateShort, hhmm, tk, tk0, todayDhaka } from "../lib/format";
 import { Badge, Empty, Kpi, Loading, Modal, PageHead, Status, Tabs, TakaInput, useData, useToast } from "../components/ui";
 import Receipt from "../components/Receipt";
 
+const TABS = ["pl", "exp", "vat"];
 export default function Finance() {
-  const [tab, setTab] = useState("pl");
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.includes(params.get("tab")) ? params.get("tab") : "pl"; // ?tab=exp deep-links from the overview
+  const setTab = (k) => setParams(k === "pl" ? {} : { tab: k }, { replace: true });
   const [month, setMonth] = useState(todayDhaka().slice(0, 7));
   const toast = useToast();
+  const { t } = useLang();
+  const { me, can } = useAuth();
+  const pend = useData(() => get(`/finance/expenses?month=${month}`), [month, tab]);
+  const pending = !can("finance.approve") ? 0 : (pend.data || []).filter((x) => x.status === "SUBMITTED" && x.submitted_by_id !== me.user.id).length;
   return (
     <>
-      <PageHead title="Finance & VAT" sub="Profit and loss, expenses and the VAT sales register for this branch.">
-        <input type="month" className="inp" value={month} onChange={(e) => setMonth(e.target.value)} />
-        <button className="btn" onClick={() => download(`/finance/export.csv?month=${month}`, `sales-journal-${month}.csv`).catch((e) => toast(e.message, "err"))}>Export sales journal (CSV)</button>
+      <PageHead title={t("finance")} sub={t("fin_sub")}>
+        {tab !== "vat" && <input type="month" className="inp" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)} />}
+        <button className="btn" onClick={() => download(`/finance/export.csv?month=${month}`, `sales-journal-${month}.csv`).catch((e) => toast(e.message, "err"))}>{t("export_csv")}</button>
       </PageHead>
-      <Tabs value={tab} onChange={setTab} tabs={[["pl", "Profit & loss"], ["exp", "Expenses"], ["vat", "VAT sales register"]]} />
+      {pending > 0 && tab !== "exp" && <button type="button" className="note row inline-alert" onClick={() => setTab("exp")}><b>{t("pending_approval", { n: pending })}</b><span className="sp" /><span className="linkbtn">{t("tab_exp")} →</span></button>}
+      <Tabs value={tab} onChange={setTab} tabs={[["pl", t("tab_pl")], ["exp", t("tab_exp"), pending], ["vat", t("tab_vat")]]} />
       {tab === "pl" && <PL month={month} />}
       {tab === "exp" && <Expenses month={month} />}
       {tab === "vat" && <Vat />}

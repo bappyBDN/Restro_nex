@@ -2,31 +2,29 @@ import { useEffect, useState } from "react";
 import { del, get, patch, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { dateTime, METHOD_LABEL } from "../lib/format";
-import { Loading, Modal, PageHead, Switch, useData, useToast } from "../components/ui";
+import { Loading, Modal, PageHead, Switch, useData, useDialog, useToast } from "../components/ui";
+import { useLang } from "../lib/i18n";
 import { QrModal } from "./Floor";
-import { People, Roles } from "./Staff";
 
 const SECTIONS = [
   ["general", "Restaurant", "settings.manage"], ["tax", "Tax & charges", "settings.manage"], ["payments", "Payments", "settings.manage"],
-  ["tables", "Tables & QR codes", "settings.manage"], ["notifications", "Notifications", "mailbox.view"], ["users", "Users", "staff.manage"],
-  ["roles", "Roles & permissions", "staff.manage"], ["audit", "Audit log", "audit.view"],
+  ["tables", "Tables & QR codes", "settings.manage"], ["notifications", "Notifications", "mailbox.view"], ["audit", "Audit log", "audit.view"],
 ];
 
 export default function Settings({ initial }) {
   const { can } = useAuth();
+  const { t } = useLang();
   const visible = SECTIONS.filter(([, , p]) => can(p));
   const [sec, setSec] = useState(initial && visible.some(([k]) => k === initial) ? initial : visible[0]?.[0]);
   return (
     <>
-      <PageHead title="Settings" sub="Changes to tax and charges apply to new bills only. Past invoices never change." />
+      <PageHead title={t("settings")} sub={t("settings_sub")} />
       <div className="settings">
-        <nav className="settings-nav">{visible.map(([k, l]) => <a key={k} className={sec === k ? "on" : ""} onClick={() => setSec(k)}>{l}</a>)}</nav>
+        <nav className="settings-nav" aria-label={t("settings")}>{visible.map(([k, l]) => <button type="button" key={k} className={sec === k ? "on" : ""} aria-current={sec === k ? "page" : undefined} onClick={() => setSec(k)}>{l}</button>)}</nav>
         <div>
           {["general", "tax", "payments"].includes(sec) && <BranchSettings section={sec} />}
           {sec === "tables" && <Tables />}
           {sec === "notifications" && <Notifications />}
-          {sec === "users" && <Section title="Users" sub="Each person signs in with their own account and sees only what their role allows."><People /></Section>}
-          {sec === "roles" && <Section title="Roles & permissions" sub="The server checks these permissions on every action." wide><Roles /></Section>}
           {sec === "audit" && <Audit />}
         </div>
       </div>
@@ -113,6 +111,8 @@ function BranchSettings({ section }) {
 
 function Tables() {
   const toast = useToast();
+  const dlg = useDialog();
+  const { t: tr } = useLang();
   const { data, reload } = useData(() => get("/floor"), []);
   const [ed, setEd] = useState(null);
   const [qr, setQr] = useState(null);
@@ -123,7 +123,7 @@ function Tables() {
   return (
     <Section title="Tables & QR codes" sub="Each table has its own QR code. Replace a code if a photo of it is being misused." wide>
       <div className="row" style={{ marginBottom: 12, justifyContent: "flex-end" }}>
-        <button className="btn" onClick={async () => { const n = window.prompt("Area name, e.g. Rooftop"); if (n) { await post("/floor/areas", { name: n }); reload(); } }}>Add area</button>
+        <button className="btn" onClick={async () => { const n = await dlg.prompt({ title: tr("add_area"), label: tr("area_name"), placeholder: tr("area_ph"), okLabel: tr("add") }); if (n) { try { await post("/floor/areas", { name: n }); reload(); } catch (e) { toast(e.message, "err"); } } }}>Add area</button>
         <button className="btn" onClick={() => setQr(data.tables)}>Print all QR codes</button>
         <button className="btn pri" onClick={() => setEd({ code: "", capacity: 4, area_id: data.areas[0]?.id || null })}>Add table</button>
       </div>
@@ -132,9 +132,9 @@ function Tables() {
           <td className="small"><a href={t.qr_url} target="_blank" rel="noreferrer">Open guest menu</a></td>
           <td className="r" style={{ whiteSpace: "nowrap" }}>
             <button className="btn sm ghost" onClick={() => setQr([t])}>QR</button>
-            <button className="btn sm ghost" onClick={async () => { if (window.confirm(`Replace the QR code for ${t.code}? The old sticker will stop working.`)) { await post(`/floor/tables/${t.id}/rotate-qr`); toast("New QR code issued — print and replace the sticker"); reload(); } }}>Replace QR</button>
+            <button className="btn sm ghost" onClick={async () => { if (await dlg.confirm({ title: "Replace QR code", body: `Replace the QR code for ${t.code}? The old sticker will stop working.`, okLabel: "Replace QR", danger: true })) { try { await post(`/floor/tables/${t.id}/rotate-qr`); toast("New QR code issued — print and replace the sticker"); reload(); } catch (e) { toast(e.message, "err"); } } }}>Replace QR</button>
             <button className="btn sm" onClick={() => setEd({ ...t })}>Edit</button>
-            <button className="btn sm ghost" style={{ color: "var(--err)" }} onClick={async () => { if (window.confirm(`Remove table ${t.code}?`)) { try { await del(`/floor/tables/${t.id}`); reload(); } catch (e) { toast(e.message, "err"); } } }}>Remove</button>
+            <button className="btn sm ghost" style={{ color: "var(--err)" }} onClick={async () => { if (await dlg.confirm({ title: "Remove table", body: `Remove table ${t.code}?`, okLabel: "Remove", danger: true })) { try { await del(`/floor/tables/${t.id}`); reload(); } catch (e) { toast(e.message, "err"); } } }}>Remove</button>
           </td></tr>)}
       </tbody></table></div></div>
       {ed && <Modal title={ed.id ? `Edit ${ed.code}` : "Add table"} onClose={() => setEd(null)} footer={<><button className="btn ghost" onClick={() => setEd(null)}>Cancel</button><button className="btn pri" onClick={save}>Save</button></>}>

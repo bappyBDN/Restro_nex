@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { get, patch, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useLang } from "../lib/i18n";
 import { mmss } from "../lib/format";
-import { Badge, ErrorBox, Loading, Modal, PageHead, Switch, Thumb, useData, useNow, useToast } from "../components/ui";
+import { useShell } from "../components/Layout";
+import { Badge, ErrorBox, Icon, Loading, Modal, PageHead, PageSkeleton, Switch, Thumb, useData, useNow, useToast } from "../components/ui";
 
-const LANES = [["new", "New", "var(--info)"], ["preparing", "Preparing", "#d39a3a"], ["ready", "Ready to serve", "var(--ok)"]];
-const TYPE = { POS: "Dine-in", QR: "QR", TAKEAWAY: "Takeaway", DELIVERY: "Delivery" };
+const LANES = [["new", "lane_new", "var(--info)"], ["preparing", "lane_preparing", "#d39a3a"], ["ready", "lane_ready", "var(--ok)"]];
+const EMPTY = { new: "no_new", preparing: "no_cooking", ready: "no_ready" };
 
 export default function Kitchen() {
   const { can } = useAuth();
+  const { t, lang, setLang } = useLang();
+  const { focus, setFocus } = useShell();
   const toast = useToast();
   const now = useNow(1000);
   const [station, setStation] = useState("");
@@ -16,89 +20,102 @@ export default function Kitchen() {
   const [busy, setBusy] = useState(null);
   const { data, error, loading, reload } = useData(() => get(`/kitchen${station ? `?station_id=${station}` : ""}`), [station], { poll: 4000 });
 
-  const move = async (t, items, to) => {
-    setBusy(t.order_id);
+  const move = async (tk, items, to) => {
+    setBusy(tk.order_id);
     try {
-      for (const i of items) await post(`/orders/${t.order_id}/items/${i.id}/transition`, { to });
+      for (const i of items) await post(`/orders/${tk.order_id}/items/${i.id}/transition`, { to });
       await reload();
     } catch (e) { toast(e.message, "err"); } finally { setBusy(null); }
   };
-  if (loading && !data) return <Loading />;
-  if (error) return <ErrorBox error={error} />;
+  if (loading && !data) return <PageSkeleton />;
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
   const tickets = data.tickets || [];
 
-  const ticket = (t) => {
-    const age = now - new Date(t.placed_at).getTime();
-    const due = t.due_at ? new Date(t.due_at).getTime() - now : null;
-    const late = due !== null && due < 0 && t.lane !== "ready";
-    const warn = due !== null && due >= 0 && due < 120000 && t.lane !== "ready";
-    const placed = t.items.filter((i) => i.status === "PLACED");
-    const cooking = t.items.filter((i) => i.status === "PREPARING");
-    const isPickup = !t.table;
+  const ticket = (tk) => {
+    const age = now - new Date(tk.placed_at).getTime();
+    const due = tk.due_at ? new Date(tk.due_at).getTime() - now : null;
+    const late = due !== null && due < 0 && tk.lane !== "ready";
+    const warn = due !== null && due >= 0 && due < 120000 && tk.lane !== "ready";
+    const placed = tk.items.filter((i) => i.status === "PLACED");
+    const cooking = tk.items.filter((i) => i.status === "PREPARING");
+    const isPickup = !tk.table;
     return (
-      <div key={t.order_id} className={`ticket ${t.lane} ${late ? "late" : ""}`}>
+      <article key={tk.order_id} className={`ticket ${tk.lane} ${late ? "late" : ""}`} aria-label={`${tk.table ? t("table_n", { t: tk.table }) : tk.guest_label || t(`ch_${tk.channel}`)} #${tk.public_no.slice(-4)}`}>
         <div className="ticket-hd">
-          <span className="where">{t.table ? `Table ${t.table}` : t.guest_label || TYPE[t.channel]}</span>
-          <span className="no num">#{t.public_no.slice(-4)}</span>
+          <span className="where">{tk.table ? t("table_n", { t: tk.table }) : tk.guest_label || t(`ch_${tk.channel}`)}</span>
+          <span className="no num">#{tk.public_no.slice(-4)}</span>
           <span className={`age ${late ? "late" : warn ? "warn" : ""}`}>{mmss(age)}</span>
         </div>
         <div className="ticket-meta">
-          <Badge kind="n">{TYPE[t.channel]}</Badge>
-          {late && <Badge kind="da">Late {mmss(-due)}</Badge>}
-          {warn && <Badge kind="wa">Due in {mmss(due)}</Badge>}
+          <Badge kind="n">{t(`ch_${tk.channel}`)}</Badge>
+          {late && <Badge kind="da">{t("late_by", { t: mmss(-due) })}</Badge>}
+          {warn && <Badge kind="wa">{t("due_in", { t: mmss(due) })}</Badge>}
         </div>
-        {t.note && <div className="ticket-item" style={{ borderTop: "1px solid var(--line-soft)" }}><div className="note">Order note: {t.note}</div></div>}
+        {tk.note && <div className="ticket-item" style={{ borderTop: "1px solid var(--line-soft)" }}><div className="note">{t("order_note")}: {tk.note}</div></div>}
         <div className="ticket-items">
-          {t.items.map((i) => (
-            <div key={i.id} className={`ticket-item ${t.lane === "preparing" && i.status === "READY" ? "done" : ""}`}>
+          {tk.items.map((i) => (
+            <div key={i.id} className={`ticket-item ${tk.lane === "preparing" && i.status === "READY" ? "done" : ""}`}>
               <span className="q num">{i.qty}×</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="nm">{i.name}</div>
                 {i.detail && <div className="mods">{i.detail}</div>}
-                {i.note && <div className="note">Note: {i.note}</div>}
+                {i.note && <div className="note">{t("note")}: {i.note}</div>}
               </div>
-              {t.lane === "preparing" && i.status === "PREPARING" && (
-                <button className="btn sm" disabled={busy === t.order_id} onClick={() => move(t, [i], "READY")}>Ready</button>
+              {tk.lane === "preparing" && i.status === "PREPARING" && (
+                <button type="button" className="btn" disabled={busy === tk.order_id} onClick={() => move(tk, [i], "READY")}>{t("ready")}</button>
               )}
-              {t.lane === "preparing" && i.status === "READY" && <Badge kind="ok">Ready</Badge>}
-              {t.lane === "ready" && i.runner && <span className="small muted">{i.runner}</span>}
+              {tk.lane === "preparing" && i.status === "READY" && <Badge kind="ok">{t("ready")}</Badge>}
+              {tk.lane === "ready" && i.runner && <span className="small muted">{i.runner}</span>}
             </div>
           ))}
         </div>
         <div className="ticket-ft">
-          {t.lane === "new" && <button className="btn pri" disabled={busy === t.order_id} onClick={() => move(t, placed, "PREPARING")}>Start cooking</button>}
-          {t.lane === "preparing" && <>
-            {placed.length > 0 && <button className="btn" disabled={busy === t.order_id} onClick={() => move(t, placed, "PREPARING")}>Start {placed.length} more</button>}
-            <button className="btn pri" disabled={busy === t.order_id || !cooking.length} onClick={() => move(t, cooking, "READY")}>All ready</button>
+          {tk.lane === "new" && <button type="button" className="btn pri" disabled={busy === tk.order_id} onClick={() => move(tk, placed, "PREPARING")}>{t("start_cooking")}</button>}
+          {tk.lane === "preparing" && <>
+            {placed.length > 0 && <button type="button" className="btn" disabled={busy === tk.order_id} onClick={() => move(tk, placed, "PREPARING")}>{t("start_more", { n: placed.length })}</button>}
+            <button type="button" className="btn pri" disabled={busy === tk.order_id || !cooking.length} onClick={() => move(tk, cooking, "READY")}>{t("all_ready")}</button>
           </>}
-          {t.lane === "ready" && (isPickup
-            ? <button className="btn pri" disabled={busy === t.order_id} onClick={() => move(t, t.items, "COLLECTED")}>Handed to customer</button>
-            : <div className="small muted" style={{ flex: 1, padding: "10px 0" }}>Waiter notified{t.items[0]?.runner ? ` · ${t.items[0].runner}` : ""} — clears when served</div>)}
+          {tk.lane === "ready" && (isPickup
+            ? <button type="button" className="btn pri" disabled={busy === tk.order_id} onClick={() => move(tk, tk.items, "COLLECTED")}>{t("handed")}</button>
+            : <div className="small muted" style={{ flex: 1, padding: "10px 0" }}>{t("waiter_notified", { r: tk.items[0]?.runner ? ` · ${tk.items[0].runner}` : "" })}</div>)}
         </div>
-      </div>
+      </article>
     );
   };
 
+  const tools = (
+    <>
+      <div className="chips scroll-x" role="group" aria-label="Stations">
+        <button type="button" aria-pressed={!station} className={`chip ${!station ? "on" : ""}`} onClick={() => setStation("")}>{t("all_stations")}</button>
+        {data.all_stations.map((s) => <button key={s.id} type="button" aria-pressed={station === s.id} className={`chip ${station === s.id ? "on" : ""}`} onClick={() => setStation(s.id)}>{s.name}</button>)}
+      </div>
+      {can("kitchen.86") && <button type="button" className="btn" onClick={() => setAvail(true)}>{t("sold_out_items")}</button>}
+      <button type="button" className="btn ghost" aria-pressed={focus} onClick={() => setFocus(!focus)}><Icon k="focus" s={16} />{focus ? t("focus_off") : t("focus_on")}</button>
+    </>
+  );
+
   return (
     <>
-      <PageHead title="Kitchen display" sub="Oldest orders first. Refreshes every 4 seconds.">
-        <div className="chips">
-          <button className={`chip ${!station ? "on" : ""}`} onClick={() => setStation("")}>All stations</button>
-          {data.all_stations.map((s) => <button key={s.id} className={`chip ${station === s.id ? "on" : ""}`} onClick={() => setStation(s.id)}>{s.name}</button>)}
+      {focus ? (
+        <div className="kds-top">
+          <h1>{t("kitchen")}</h1>
+          <span className="small muted">{t("kds_sub")}</span>
+          <span className="sp" />
+          {tools}
+          <button type="button" className="lang-btn" onClick={() => setLang(lang === "en" ? "bn" : "en")}>{t("switch_lang")}</button>
         </div>
-        {can("kitchen.86") && <button className="btn" onClick={() => setAvail(true)}>Sold out items</button>}
-      </PageHead>
+      ) : <PageHead title={t("kitchen")} sub={t("kds_sub")}>{tools}</PageHead>}
       <div className="kds-board">
         {LANES.map(([key, l, c]) => {
-          const list = tickets.filter((t) => t.lane === key);
+          const list = tickets.filter((x) => x.lane === key);
           return (
-            <div key={key} className="lane">
-              <div className="lane-hd"><i className="marker" style={{ background: c }} /><h3>{l}</h3><span className="count num">{list.length}</span></div>
+            <section key={key} className="lane" aria-label={t(l)}>
+              <div className="lane-hd"><i className="marker" style={{ background: c }} /><h3>{t(l)}</h3><span className="count num">{list.length}</span></div>
               <div className="lane-body">
                 {list.map(ticket)}
-                {!list.length && <div className="empty">{key === "new" ? "No new orders" : key === "preparing" ? "Nothing cooking" : "Nothing waiting at the pass"}</div>}
+                {!list.length && <div className="empty">{t(EMPTY[key])}</div>}
               </div>
-            </div>
+            </section>
           );
         })}
       </div>
@@ -109,6 +126,8 @@ export default function Kitchen() {
 
 export function AvailabilityModal({ onClose }) {
   const toast = useToast();
+  const { t, lang } = useLang();
+  const [q, setQ] = useState("");
   const { data, reload } = useData(() => get("/menu"), []);
   const toggle = async (m, v) => {
     try {
@@ -117,15 +136,19 @@ export function AvailabilityModal({ onClose }) {
       reload();
     } catch (e) { toast(e.message, "err"); }
   };
+  const nm = (m) => (lang === "bn" && m.name_bn ? m.name_bn : m.name_en);
+  const items = (data?.items || []).filter((m) => !q || `${m.name_en} ${m.name_bn || ""}`.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => Number(a.is_available) - Number(b.is_available));
   return (
-    <Modal title="Sold out items" onClose={onClose}>
-      <p className="muted" style={{ marginTop: 0 }}>Switch a dish off and it disappears from the QR menu and POS within seconds. Waiters are asked to tell guests whose orders included it.</p>
-      {!data ? <Loading /> : data.items.map((m) => (
+    <Modal title={t("sold_out_items")} onClose={onClose}>
+      <p className="muted" style={{ marginTop: 0 }}>{t("so_hint")}</p>
+      <input className="inp search" type="search" style={{ width: "100%", marginBottom: 8 }} placeholder={t("search_menu")} aria-label={t("search_menu")} value={q} onChange={(e) => setQ(e.target.value)} />
+      {!data ? <Loading /> : items.map((m) => (
         <div key={m.id} className="list-row">
           <Thumb src={m.image_url} w={160} className="r" style={{ width: 36, height: 36 }} />
-          <span className="sp">{m.name_en}</span>
-          <span className="small muted" style={{ width: 70 }}>{m.is_available ? "Available" : "Sold out"}</span>
-          <Switch on={m.is_available} onChange={(v) => toggle(m, v)} />
+          <span className="sp">{nm(m)}</span>
+          <span className={`small ${m.is_available ? "muted" : "down"}`} style={{ width: 80 }}>{m.is_available ? t("available") : t("sold_out")}</span>
+          <Switch on={m.is_available} onChange={(v) => toggle(m, v)} title={nm(m)} />
         </div>))}
     </Modal>
   );

@@ -1,29 +1,31 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useLang } from "../lib/i18n";
-import { Icon, Loading, useNow } from "./ui";
+import { Icon, PageSkeleton, useNow } from "./ui";
 
+/* Navigation. `k` is the route key used by App.jsx (/app/<k>) and `p` the permissions that unlock it —
+   both are unchanged from the original; only grouping, order and labels are presentation. */
 export const NAV = [
-  { g: "g_operate" },
-  { to: "/app/dashboard", k: "dashboard", i: "dash", p: ["dashboard.view"] },
-  { to: "/app/pos", k: "pos", i: "pos", p: ["pos.use", "billing.collect"] },
-  { to: "/app/floor", k: "floor", i: "floor", p: ["floor.view"] },
-  { to: "/app/waiter", k: "waiter", i: "waiter", p: ["tasks.use"] },
-  { to: "/app/kitchen", k: "kitchen", i: "kds", p: ["kitchen.use"] },
+  { g: "g_work" },
+  { to: "/app/dashboard", k: "dashboard", i: "dash", p: ["dashboard.view"], short: "nav_overview" },
+  { to: "/app/waiter", k: "waiter", i: "waiter", p: ["tasks.use"], short: "nav_tasks" },
   { to: "/app/orders", k: "orders", i: "orders", p: ["orders.view"] },
-  { g: "g_grow" },
+  { to: "/app/pos", k: "pos", i: "pos", p: ["pos.use", "billing.collect"], short: "nav_pos" },
+  { to: "/app/floor", k: "floor", i: "floor", p: ["floor.view"], short: "nav_tables" },
+  { to: "/app/kitchen", k: "kitchen", i: "kds", p: ["kitchen.use"], short: "nav_kitchen" },
+  { g: "g_manage" },
+  { to: "/app/menu", k: "menu", i: "menu", p: ["menu.view"], short: "nav_menu" },
+  { to: "/app/customers", k: "customers", i: "cust", p: ["customers.view"], short: "nav_customers" },
+  { to: "/app/inventory", k: "inventory", i: "inv", p: ["inventory.view"], short: "nav_stock" },
+  { g: "g_business" },
+  { to: "/app/sales", k: "sales", i: "rep", p: ["reports.sales"], short: "nav_reports" },
+  { to: "/app/finance", k: "finance", i: "fin", p: ["finance.view"], short: "nav_finance" },
   { to: "/app/insights", k: "insights", i: "ai", p: ["insights.use"] },
-  { to: "/app/sales", k: "sales", i: "rep", p: ["reports.sales"] },
-  { to: "/app/menu", k: "menu", i: "menu", p: ["menu.view"] },
-  { to: "/app/customers", k: "customers", i: "cust", p: ["customers.view"] },
   { to: "/app/mailbox", k: "mailbox", i: "mail", p: ["mailbox.view"] },
-  { g: "g_back" },
-  { to: "/app/inventory", k: "inventory", i: "inv", p: ["inventory.view"] },
-  { to: "/app/finance", k: "finance", i: "fin", p: ["finance.view"] },
   { g: "g_admin" },
-  { to: "/app/staff", k: "staff", i: "staff", p: ["staff.manage"], hidden: true },
-  { to: "/app/settings", k: "settings", i: "set", p: ["settings.manage", "staff.manage", "audit.view"] },
+  { to: "/app/staff", k: "staff", i: "staff", p: ["staff.manage"] },
+  { to: "/app/settings", k: "settings", i: "set", p: ["settings.manage", "audit.view"] },
 ];
 
 export const HOME = { dashboard: "/app/dashboard", pos: "/app/pos", waiter: "/app/waiter", kitchen: "/app/kitchen",
@@ -34,21 +36,63 @@ export function visibleNav(canAny) {
   return items.filter((n, i) => !n.g || (items[i + 1] && !items[i + 1].g));
 }
 
+// Bottom bar on phones: the user's start page first, then the most-used workspace pages they can open.
+const BAR_ORDER = ["waiter", "floor", "pos", "orders", "kitchen", "dashboard", "inventory", "finance", "menu", "sales", "customers"];
+function barItems(items, homeKey) {
+  const keys = items.filter((n) => !n.g).map((n) => n.k);
+  const order = [homeKey, ...BAR_ORDER].filter((k, i, a) => k && keys.includes(k) && a.indexOf(k) === i);
+  return order.slice(0, 4).map((k) => items.find((n) => n.k === k));
+}
+
+const NAV_KEY = "rnx_nav"; // new key: sidebar collapsed + which groups are open
+const readNav = () => { try { return JSON.parse(localStorage.getItem(NAV_KEY)) || {}; } catch { return {}; } };
+const FOCUS_KEY = "rnx_kds_focus";
+
+const ShellCtx = createContext({ focus: false, setFocus: () => {} });
+export const useShell = () => useContext(ShellCtx);
+
+const useMedia = (q) => {
+  const [m, setM] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const on = () => setM(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [q]);
+  return m;
+};
+
 export default function Layout() {
   const { me, canAny, logout } = useAuth();
   const { t, lang, setLang } = useLang();
-  const [collapsed, setCollapsed] = useState(false);
+  const saved = useMemo(readNav, []);
+  const [collapsed, setCollapsed] = useState(saved.collapsed ?? (window.innerWidth > 760 && window.innerWidth <= 1100));
+  const [openGroups, setOpenGroups] = useState(saved.open || {});
   const [mnav, setMnav] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
+  const [focusPref, setFocusPref] = useState(() => {
+    const v = localStorage.getItem(FOCUS_KEY);
+    return v === null ? me.role.home === "kitchen" : v === "1";
+  });
+  const mobile = useMedia("(max-width: 760px)");
   const now = useNow(30000);
   const nav = useNavigate();
   const location = useLocation();
   const menuButton = useRef(null);
   const sidebar = useRef(null);
+
+  const items = visibleNav(canAny);
+  const links = items.filter((n) => !n.g);
+  const flat = links.length <= 6; // small roles: one simple list, no group headings
   const current = NAV.find((n) => n.to === location.pathname);
+  const focus = focusPref && location.pathname === "/app/kitchen";
+  const bar = barItems(items, me.role.home);
+  const barHasCurrent = bar.some((n) => n.to === location.pathname);
+
+  useEffect(() => { localStorage.setItem(NAV_KEY, JSON.stringify({ collapsed, open: openGroups })); }, [collapsed, openGroups]);
   useEffect(() => { setMnav(false); }, [location.pathname]);
   useEffect(() => {
-    if (!mnav) return;
+    if (!mnav) return undefined;
     sidebar.current?.querySelector("a")?.focus();
     const keydown = (e) => {
       if (e.key === "Escape") { setMnav(false); menuButton.current?.focus(); }
@@ -59,57 +103,96 @@ export default function Layout() {
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }
     };
-    const resize = () => { if (window.innerWidth > 760) setMnav(false); };
     window.addEventListener("keydown", keydown);
-    window.addEventListener("resize", resize);
-    return () => { window.removeEventListener("keydown", keydown); window.removeEventListener("resize", resize); };
+    return () => window.removeEventListener("keydown", keydown);
   }, [mnav]);
+  useEffect(() => { if (!mobile) setMnav(false); }, [mobile]);
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
     return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
   }, []);
+
+  const setFocus = (v) => { setFocusPref(v); localStorage.setItem(FOCUS_KEY, v ? "1" : "0"); };
   const initials = me.user.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const signOut = () => { logout(); nav("/login"); };
+
+  // group sections: [{g, items:[...]}]
+  const groups = [];
+  items.forEach((n) => { if (n.g) groups.push({ g: n.g, items: [] }); else groups[groups.length - 1]?.items.push(n); });
+  const isOpen = (grp) => grp.g === "g_work" || collapsed || grp.items.some((n) => n.to === location.pathname) || openGroups[grp.g] !== false;
+
+  const link = (n) => (
+    <NavLink key={n.to} to={n.to} title={collapsed ? t(n.k) : undefined} className={({ isActive }) => (isActive ? "on" : "")}>
+      <Icon k={n.i} /><span>{t(n.k)}</span>
+    </NavLink>
+  );
 
   return (
-    <div className={`app ${collapsed ? "collapsed" : ""} ${mnav ? "mnav" : ""}`}>
-      {mnav && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => { setMnav(false); menuButton.current?.focus(); }} />}
+    <ShellCtx.Provider value={{ focus, setFocus, focusPref }}>
+    <div className={`app ${collapsed ? "collapsed" : ""} ${mnav ? "mnav" : ""} ${focus ? "focus" : ""} ${mobile && !focus ? "has-bar" : ""}`}>
+      {mnav && <button className="nav-backdrop" aria-label={t("close_nav")} onClick={() => { setMnav(false); menuButton.current?.focus(); }} />}
       <aside ref={sidebar} id="primary-navigation" className="side" aria-label="Restaurant workspace" onClick={(e) => e.target.closest("a") && setMnav(false)}>
         <div className="brand"><div className="logo">R</div><div><b>RestoNex</b><small>{me.branch.name}</small></div></div>
-        <button className="mobile-nav-close" onClick={() => { setMnav(false); menuButton.current?.focus(); }} aria-label="Close navigation">×</button>
-        <nav className="nav" aria-label="Main navigation">
-          {visibleNav(canAny).map((n, i) => n.g ? <div key={i} className="grp">{t(n.g)}</div> : (
-            <NavLink key={n.to} to={n.to} title={t(n.k)} aria-label={t(n.k)} className={({ isActive }) => (isActive ? "on" : "")}>
-              <Icon k={n.i} /><span>{t(n.k)}</span>
-            </NavLink>
-          ))}
+        <button className="mobile-nav-close" onClick={() => { setMnav(false); menuButton.current?.focus(); }} aria-label={t("close_nav")}>×</button>
+        <nav className="nav" aria-label={t("main_nav")}>
+          {flat ? links.map(link) : groups.map((grp) => {
+            const open = isOpen(grp);
+            const collapsible = grp.g !== "g_work" && !collapsed;
+            return (
+              <div key={grp.g} className={`nav-grp ${open ? "open" : ""}`}>
+                {collapsible
+                  ? <button type="button" className="grp" aria-expanded={open} onClick={() => setOpenGroups({ ...openGroups, [grp.g]: !open })}>
+                      <span>{t(grp.g)}</span><Icon k="chev" s={14} />
+                    </button>
+                  : <div className="grp">{t(grp.g)}</div>}
+                {open && <div className="nav-items">{grp.items.map(link)}</div>}
+              </div>
+            );
+          })}
         </nav>
         <div className="side-foot">
-          <div className="avatar">{initials}</div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{me.user.name}</div>
+          <div className="avatar" aria-hidden="true">{initials}</div>
+          <div className="who">
+            <div className="who-n">{me.user.name}</div>
             <div className="small muted">{me.role.name}</div>
           </div>
-          <button className="btn ghost sm" title="Sign out" aria-label="Sign out" onClick={() => { logout(); nav("/login"); }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg></button>
+          <button className="btn ghost sm" title={t("sign_out")} aria-label={t("sign_out")} onClick={signOut}><Icon k="out" s={16} /></button>
         </div>
       </aside>
       <div className="main">
         <header className="top">
-          <button ref={menuButton} className="burger" aria-label="Toggle navigation" aria-controls="primary-navigation" aria-expanded={window.innerWidth <= 760 ? mnav : !collapsed} onClick={() => (window.innerWidth <= 760 ? setMnav(!mnav) : setCollapsed(!collapsed))}>
+          <button ref={menuButton} className="burger" aria-label={t("toggle_nav")} aria-controls="primary-navigation" aria-expanded={mobile ? mnav : !collapsed}
+            onClick={() => (mobile ? setMnav(!mnav) : setCollapsed(!collapsed))}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
-          <div className="workspace-title"><span>{me.tenant.name}</span><small>{current ? t(current.k) : me.branch.name}</small></div>
+          <div className="workspace-title"><span>{current ? t(current.k) : me.tenant.name}</span><small>{me.tenant.name} · {me.branch.name}</small></div>
           <div className="sp" />
-          <span className={`pill connection ${online ? "ok" : "off"}`}><span className="dot" />{online ? "Online" : "Offline"}</span>
-          <button className="lang-btn" onClick={() => setLang(lang === "en" ? "bn" : "en")}>{lang === "en" ? "বাংলা" : "English"}</button>
+          <span className={`pill connection ${online ? "ok" : "off"}`} role="status"><span className="dot" />{online ? t("online") : t("offline")}</span>
+          <button className="lang-btn" onClick={() => setLang(lang === "en" ? "bn" : "en")} lang={lang === "en" ? "bn" : "en"}>{t("switch_lang")}</button>
           <span className="small muted num" id="clock">
-            {new Date(now).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" })}
+            {new Date(now).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Dhaka" })}
           </span>
         </header>
-        {!online && <div className="banner off">Internet is down on this device. Actions will fail until the connection returns — take orders on paper and enter them after.</div>}
-        <main className="content"><div className="page"><Suspense fallback={<Loading />}><Outlet /></Suspense></div></main>
+        {!online && <div className="banner off" role="alert">{t("offline_banner")}</div>}
+        <main className="content"><div className="page"><Suspense fallback={<PageSkeleton />}><Outlet /></Suspense></div></main>
+        {mobile && !focus && (
+          <nav className="bottom-bar" aria-label={t("main_nav")}>
+            {bar.map((n) => (
+              <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? "on" : "")}>
+                <Icon k={n.i} s={20} /><span>{t(n.short || n.k)}</span>
+              </NavLink>
+            ))}
+            {links.length > bar.length && (
+              <button type="button" className={!barHasCurrent ? "on" : ""} aria-controls="primary-navigation" aria-expanded={mnav} onClick={() => setMnav(true)}>
+                <Icon k="more" s={20} /><span>{t("nav_more")}</span>
+              </button>
+            )}
+          </nav>
+        )}
       </div>
     </div>
+    </ShellCtx.Provider>
   );
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { del, get, getToken, newKey, post } from "../lib/api";
 import { BarsChart } from "../components/charts";
-import { Kpi, PageHead, useData, useToast } from "../components/ui";
+import { Kpi, PageHead, useData, useDialog, useToast } from "../components/ui";
 
 /* খবর নিন — Business Insights (RestroNex AI Copilot).
    Every figure on this page comes from the backend's verified tools; the UI only displays it. */
@@ -84,6 +84,7 @@ const MAX_MS = 30000;
 
 export default function Insights() {
   const toast = useToast();
+  const dlg = useDialog();
   const [lang, setLangState] = useState(localStorage.getItem("rnx_ai_lang") || "bn");
   const setLang = (l) => { setLangState(l); localStorage.setItem("rnx_ai_lang", l); };
   const t = T[lang];
@@ -184,7 +185,7 @@ export default function Insights() {
     reloadConvs(true);
   }
   async function removeAll() {
-    if (!window.confirm(lang === "bn" ? "সব কথোপকথন স্থায়ীভাবে মুছে ফেলবেন?" : "Permanently delete all your conversations?")) return;
+    if (!(await dlg.confirm({ title: lang === "bn" ? "সব মুছুন" : "Delete all", body: lang === "bn" ? "সব কথোপকথন স্থায়ীভাবে মুছে ফেলবেন?" : "Permanently delete all your conversations?", okLabel: lang === "bn" ? "মুছুন" : "Delete", danger: true }))) return;
     await del("/insights/conversations");
     newConv();
     reloadConvs(true);

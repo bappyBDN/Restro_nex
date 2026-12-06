@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import Layout, { HOME, NAV } from "./components/Layout";
-import { Loading } from "./components/ui";
+import { Loading, PageSkeleton } from "./components/ui";
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
@@ -19,7 +19,7 @@ const Mailbox = lazy(() => import("./pages/Mailbox"));
 const Inventory = lazy(() => import("./pages/Inventory"));
 const Finance = lazy(() => import("./pages/Finance"));
 const Insights = lazy(() => import("./pages/Insights"));
-const Staff = lazy(() => import("./pages/Settings").then((m) => ({ default: () => <m.default initial="users" /> })));
+const Staff = lazy(() => import("./pages/Staff"));
 const Settings = lazy(() => import("./pages/Settings"));
 const GuestMenu = lazy(() => import("./pages/guest/GuestMenu"));
 
@@ -42,7 +42,7 @@ export default function App() {
   const { me, loading } = useAuth();
   if (loading) return <Loading />;
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<PageSkeleton />}>
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/m/:qr/*" element={<GuestMenu />} />
