@@ -105,7 +105,7 @@ class ServiceTask(TenantMixin, Base):
     table_session_id: Mapped[uuid.UUID | None] = fk("table_sessions.id", nullable=True)
     table_id: Mapped[uuid.UUID | None] = fk("dining_tables.id", nullable=True)
     order_id: Mapped[uuid.UUID | None] = fk("orders.id", nullable=True)
-    type: Mapped[str] = mapped_column(String(20), nullable=False)  # RUN_FOOD CALL_WAITER TAKE_ORDER WATER BILL_REQUEST RESOLVE_86
+    type: Mapped[str] = mapped_column(String(20), nullable=False)  # RUN_FOOD CALL_WAITER TAKE_ORDER WATER CLEAN_TABLE BILL_REQUEST RESOLVE_86
     state: Mapped[str] = mapped_column(String(20), default="ASSIGNED", nullable=False)
     assignee_id: Mapped[uuid.UUID | None] = fk("staff_users.id", nullable=True)
     repeat_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

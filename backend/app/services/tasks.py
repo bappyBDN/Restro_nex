@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.utils import now_utc
+from app.services import alerts
 from app.models import (
     Branch, DiningTable, OrderItem, Role, ServiceTask, ServiceTaskItem, StaffArea, StaffUser, TableSession, TaskEvent,
 )
@@ -71,6 +72,7 @@ def create_task(db: Session, *, tenant_id, branch: Branch, type_: str, table_ses
         else:
             existing.repeat_count += 1
             _event(db, existing, "REPEATED", actor_id, note=f"Guest asked again (×{existing.repeat_count})")
+            alerts.task_alert(db, existing, branch, repeat=True)  # asking again re-alerts staff
         return existing
 
     waiter = pick_waiter(db, tenant_id, branch.id, table_id)
@@ -87,6 +89,7 @@ def create_task(db: Session, *, tenant_id, branch: Branch, type_: str, table_ses
     _event(db, task, "CREATED", actor_id, waiter.id if waiter else None, note)
     if waiter:
         _event(db, task, "ASSIGNED", None, waiter.id)
+    alerts.task_alert(db, task, branch)
     return task
 
 

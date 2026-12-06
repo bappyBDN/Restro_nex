@@ -13,7 +13,7 @@ import { DIET, EMPTY_FILTER, applyFilter, classify, isFiltered, withDiscounts } 
 import { Ico } from "./icons";
 import { GuestToastProvider, Sheet, Skeleton, Tick, useGuestToast } from "./kit";
 import MenuScreen, { FilterBody } from "./MenuScreen";
-import { ItemBody, ItemFoot } from "./ItemSheet";
+import { ItemBody, ItemFoot, spiceGroup } from "./ItemSheet";
 import CartScreen from "./CartScreen";
 import OrdersScreen from "./OrdersScreen";
 import ServiceBody from "./ServiceSheet";
@@ -178,7 +178,18 @@ function Guest() {
       if (e.code === "ITEM_SOLD_OUT") api(`/public/qr/${qr}`, { auth: false }).then((d) => setInfo(withDiscounts(d)));
     } finally { setBusy(false); }
   };
-  const MSG = { CALL_WAITER: "waiterOnWay", TAKE_ORDER: "orderTakerOnWay", WATER: "waterOnWay", BILL_REQUEST: "billOnWay" };
+  // Add-to-order actions for the open dish: inline under the spice level when it has one, else in the sheet footer
+  const sheetAdd = sheet && canOrder && sheet.m.is_available ? {
+    editing: sheet.edit !== undefined,
+    onAttempt: () => { setAttempted(true); document.querySelector(".gx-opt.is-missing, .gx-sheet .gx-opt")?.scrollIntoView({ block: "center", behavior: "smooth" }); },
+    onAdd: () => {
+      const line = toLine(sheet.m, sheet.st);
+      if (sheet.edit !== undefined) setCart(cart.map((l, j) => (j === sheet.edit ? { ...line, key: l.key } : l)));
+      else { setCart([...cart, line]); toast(c("added", { name: dishName(sheet.m, lang) })); }
+      closeSheet();
+    },
+  } : null;
+  const MSG = { CALL_WAITER: "waiterOnWay", TAKE_ORDER: "orderTakerOnWay", WATER: "waterOnWay", CLEAN_TABLE: "cleanOnWay", BILL_REQUEST: "billOnWay" };
   const request = async (type, note = null) => {
     const msg = c(MSG[type]);
     try {
@@ -310,17 +321,11 @@ function Guest() {
       </nav>
 
       <Sheet open={!!sheet} onClose={closeSheet} label={sheet ? dishName(sheet.m, lang) : ""} closeLabel={c("close")} tall
-        footer={sheet && canOrder && sheet.m.is_available ? (
-          <ItemFoot m={sheet.m} st={sheet.st} setSt={(st) => setSheet({ ...sheet, st })} c={c} editing={sheet.edit !== undefined}
-            onAttempt={() => { setAttempted(true); document.querySelector(".gx-opt.is-missing, .gx-sheet .gx-opt")?.scrollIntoView({ block: "center", behavior: "smooth" }); }}
-            onAdd={() => {
-              const line = toLine(sheet.m, sheet.st);
-              if (sheet.edit !== undefined) setCart(cart.map((l, j) => (j === sheet.edit ? { ...line, key: l.key } : l)));
-              else { setCart([...cart, line]); toast(c("added", { name: dishName(sheet.m, lang) })); }
-              closeSheet();
-            }} />
+        footer={sheetAdd && !spiceGroup(sheet.m) ? (
+          <ItemFoot m={sheet.m} st={sheet.st} setSt={(st) => setSheet({ ...sheet, st })} c={c} {...sheetAdd} />
         ) : null}>
-        {sheet && <ItemBody m={sheet.m} st={sheet.st} setSt={(st) => setSheet({ ...sheet, st })} lang={lang} c={c} canOrder={canOrder} closedMsg={closed} attempted={attempted} />}
+        {sheet && <ItemBody m={sheet.m} st={sheet.st} setSt={(st) => setSheet({ ...sheet, st })} lang={lang} c={c} canOrder={canOrder}
+          closedMsg={closed} attempted={attempted} add={sheetAdd && spiceGroup(sheet.m) ? sheetAdd : null} />}
       </Sheet>
 
       <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} label={c("filters")} closeLabel={c("close")}

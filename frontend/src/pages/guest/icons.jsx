@@ -18,6 +18,7 @@ const P = {
   minus: <path d="M5 12h14" />,
   waiter: <><circle cx="12" cy="7.5" r="3.5" /><path d="M5 20.5a7 7 0 0 1 14 0" /></>,
   water: <path d="M12 3.5s6 6.4 6 10.5a6 6 0 0 1-12 0c0-4.1 6-10.5 6-10.5z" />,
+  clean: <><path d="M4 20h16" /><path d="M7 20l1.5-6h7L17 20" /><path d="M12 14V4" /><path d="M18 5.5l1 1M19.5 3l-.3 1.3M21 6.5l-1.3.2" /></>,
   bill: <><path d="M7 3h10v18l-5-3-5 3z" /><path d="M10 8h4M10 11.5h4" /></>,
   arrow: <><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></>,
 };

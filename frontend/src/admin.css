@@ -393,3 +393,10 @@ s.was { color: var(--ink-400); font-weight: 400; margin-right: 6px; text-decorat
 .task-note { padding: 8px 10px; border-radius: var(--r-sm); background: var(--warn-bg); border: 1px solid var(--warn-line); }
 /* task header: badges wrap instead of overflowing on narrow phones */
 .task .tt { flex-wrap: wrap; row-gap: 6px; }
+
+/* header: shown until the browser allows alert sounds (first tap) */
+.pill.sound-off { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid var(--warn, #b7791f); background: var(--warn-bg, #fdf3e1); color: var(--warn-700, #8a5a12); font-weight: 600; animation: soundnudge 2.4s ease-in-out infinite; }
+.pill.sound-off:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@keyframes soundnudge { 50% { box-shadow: 0 0 0 4px rgba(183, 121, 31, 0.18); } }
+@media (prefers-reduced-motion: reduce) { .pill.sound-off { animation: none; } }
+@media (max-width: 760px) { .pill.sound-off { font-size: 12px; padding: 4px 8px; } }

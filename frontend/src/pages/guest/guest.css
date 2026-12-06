@@ -645,3 +645,15 @@ textarea.gx-input, .gx-opt-note textarea { resize: vertical; min-height: 72px; }
 /* leave room so the last cards can scroll clear of the floating button */
 .gx2-app { padding-bottom: calc(var(--nav-h) + var(--safe-b) + 96px); }
 .gx2-app.has-bar { padding-bottom: calc(var(--nav-h) + var(--safe-b) + 164px); }
+
+/* special instructions: standalone, full sheet width, roomy */
+.gx-note-field { position: relative; display: flex; flex-direction: column; gap: 10px; margin: 26px -20px 0; padding: 18px 20px 20px; background: rgba(255, 255, 255, 0.55); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.gx-note-field textarea { width: 100%; min-height: 104px; resize: vertical; padding: 14px 16px; font: inherit; font-size: 16px; line-height: 1.5; color: var(--ink); background: #fff; border: 1.5px solid var(--line-2, #d9d2c3); border-radius: 12px; box-sizing: border-box; }
+.gx-note-field textarea:focus { outline: none; border-color: var(--ember); box-shadow: 0 0 0 3px rgba(190, 80, 40, 0.15); }
+.gx-note-count { position: absolute; right: 30px; bottom: 28px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+
+/* spice level: the add-to-order action sits right under the choices */
+.gx-opt-spice { padding-bottom: 4px; }
+.gx-spice-add { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 14px; border-radius: 14px; background: var(--cream); border: 1px solid var(--line); }
+.gx-spice-add .gx-btn { min-height: 50px; margin-top: 0; }
+@media (max-width: 380px) { .gx-spice-add { flex-wrap: wrap; } .gx-spice-add .gx-btn.grow { flex: 1 1 100%; } }

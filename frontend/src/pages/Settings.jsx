@@ -5,10 +5,13 @@ import { dateTime, METHOD_LABEL } from "../lib/format";
 import { Loading, Modal, PageHead, Switch, useData, useDialog, useToast } from "../components/ui";
 import { useLang } from "../lib/i18n";
 import { QrModal } from "./Floor";
+import { playAlert, unlockNow, useSoundUnlocked } from "../lib/alertSound";
+import { updatePrefsLocally, useRealtimeStatus } from "../lib/realtime";
 
 const SECTIONS = [
   ["general", "Restaurant", "settings.manage"], ["tax", "Tax & charges", "settings.manage"], ["payments", "Payments", "settings.manage"],
-  ["tables", "Tables & QR codes", "settings.manage"], ["notifications", "Notifications", "mailbox.view"], ["audit", "Audit log", "audit.view"],
+  ["tables", "Tables & QR codes", "settings.manage"], ["alerts", "Alerts & sounds", "tasks.manage"],
+  ["notifications", "Notifications", "mailbox.view"], ["audit", "Audit log", "audit.view"],
 ];
 
 export default function Settings({ initial }) {
@@ -24,6 +27,7 @@ export default function Settings({ initial }) {
         <div>
           {["general", "tax", "payments"].includes(sec) && <BranchSettings section={sec} />}
           {sec === "tables" && <Tables />}
+          {sec === "alerts" && <AlertSettings />}
           {sec === "notifications" && <Notifications />}
           {sec === "audit" && <Audit />}
         </div>
@@ -171,6 +175,56 @@ function Notifications() {
             <span className="sp"><span style={{ fontWeight: 500 }}>{r.name}</span><div className="small muted">{WHEN[r.trigger]}{r.trigger === "WIN_BACK" ? ` (${r.param_days} days)` : ""} · {r.sent} sent{r.marketing ? " · only to members who opted in" : ""}</div></span>
             <Switch on={r.is_enabled} onChange={(v) => can("mailbox.send") && toggle(r, v)} />
           </div>))}
+      </div></div>
+    </Section>
+  );
+}
+
+/* Manager panel: which guest requests / kitchen tickets notify staff and ring the alert sound (branch-wide, live). */
+function AlertSettings() {
+  const { t } = useLang();
+  const toast = useToast();
+  const { data, reload } = useData(() => get("/alerts/prefs"), []);
+  const [busy, setBusy] = useState(null);
+  const sound = useSoundUnlocked();
+  const live = useRealtimeStatus() === "live";
+  if (!data) return <Loading />;
+  const prefs = data.prefs;
+  const rows = [["waiter", "service"], ["cleaning", "service"], ["billing", "service"], ["kitchen", "kitchen"]];
+  const save = async (key, value) => {
+    setBusy(key);
+    try {
+      const r = await put("/alerts/prefs", { [key]: value });
+      updatePrefsLocally(r.prefs);
+      await reload();
+      toast(t("al_saved"), "ok");
+    } catch (e) { toast(e.message, "err"); } finally { setBusy(null); }
+  };
+  const test = async (kind) => {
+    await unlockNow();
+    if (!(await playAlert(kind))) toast(t("al_locked"), "warn");
+  };
+  return (
+    <Section title={t("al_title")} sub={t("al_sub")}>
+      <div className="card"><div className="bd">
+        {rows.map(([k]) => (
+          <div key={k} className="list-row">
+            <span className="sp"><span style={{ fontWeight: 500 }}>{t(`al_${k}`)}</span><div className="small muted">{t(`al_${k}_sub`)}</div></span>
+            <Switch on={prefs[k]} title={t(`al_${k}`)} onChange={(v) => data.can_edit && busy === null && save(k, v)} />
+          </div>
+        ))}
+      </div></div>
+      <div className="card section" style={{ marginTop: 16 }}><div className="bd">
+        <div className="list-row">
+          <span className="sp"><span style={{ fontWeight: 500 }}>{t("al_test")}</span>
+            <div className="small muted">{sound ? (live ? t("al_live") : t("al_poll")) : t("al_locked")}</div></span>
+          <span className={`badge ${live ? "b-ok" : "b-wa"}`}>{live ? t("al_live") : "…"}</span>
+        </div>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+          <button type="button" className="btn" onClick={() => test("service")}>{t("al_test_service")}</button>
+          <button type="button" className="btn" onClick={() => test("kitchen")}>{t("al_test_kitchen")}</button>
+        </div>
+        <p className="small muted" style={{ marginTop: 12 }}>{t("al_files")}</p>
       </div></div>
     </Section>
   );

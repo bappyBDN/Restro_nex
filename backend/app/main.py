@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.db import engine
-from app.routers import (insights, 
+from app.routers import (alerts, insights, 
     auth, billing, customers, dashboard, finance, floor, inventory, mailbox, menu, orders, public, reservations, settings as settings_r, staff,
 )
 
@@ -22,6 +22,9 @@ log = logging.getLogger("restonex")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    import asyncio
+    from app.core.realtime import hub
+    hub.bind_loop(asyncio.get_running_loop())  # lets sync endpoints push real-time events after commit
     sched = None
     if settings.RUN_WORKER:
         from app import worker
@@ -60,7 +63,7 @@ async def integrity_error(_: Request, exc: IntegrityError):
                                                             "message": "That conflicts with existing data — refresh and try again"}})
 
 
-for r in (auth, staff, settings_r, menu, floor, orders, billing, public, reservations, customers, mailbox, inventory, finance, dashboard, insights):
+for r in (auth, staff, settings_r, menu, floor, orders, billing, public, reservations, customers, mailbox, inventory, finance, dashboard, insights, alerts):
     app.include_router(r.router, prefix="/api")
 
 

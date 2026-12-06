@@ -171,7 +171,7 @@ def guest_order(body: GuestOrderIn, idempotency_key: str = Header(alias="Idempot
 
 
 class RequestIn(BaseModel):
-    type: str = "CALL_WAITER"  # CALL_WAITER | TAKE_ORDER | WATER | BILL_REQUEST
+    type: str = "CALL_WAITER"  # CALL_WAITER | TAKE_ORDER | WATER | CLEAN_TABLE | BILL_REQUEST
     note: str | None = Field(default=None, max_length=160)  # optional message for the waiter
 
 
@@ -179,7 +179,7 @@ class RequestIn(BaseModel):
 def guest_request(body: RequestIn, x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     g, ts = guest_from_token(db, x_guest_token)
     kind = body.type.upper()
-    if kind not in ("CALL_WAITER", "TAKE_ORDER", "WATER", "BILL_REQUEST"):
+    if kind not in ("CALL_WAITER", "TAKE_ORDER", "WATER", "CLEAN_TABLE", "BILL_REQUEST"):
         raise ApiError(400, "VALIDATION_FAILED", "Unknown request")
     note = clean_note(body.note, 160)
     if not ts or ts.state == "CLOSED":

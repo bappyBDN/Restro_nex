@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { get, patch, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useLang } from "../lib/i18n";
 import { mmss } from "../lib/format";
 import { useShell } from "../components/Layout";
+import { useAlertPrefs, useRealtime } from "../lib/realtime";
+import { playAlert } from "../lib/alertSound";
+import { soundOn } from "../components/TaskAlerts";
 import { Badge, ErrorBox, Icon, Loading, Modal, PageHead, PageSkeleton, Switch, Thumb, useData, useNow, useToast } from "../components/ui";
 
 // lane colours are the app's status codes: new = info blue, preparing = amber, ready = ok green
@@ -20,6 +23,35 @@ export default function Kitchen() {
   const [avail, setAvail] = useState(false);
   const [busy, setBusy] = useState(null);
   const { data, error, loading, reload } = useData(() => get(`/kitchen${station ? `?station_id=${station}` : ""}`), [station], { poll: 4000 });
+  const prefs = useAlertPrefs();
+  const alerted = useRef(null); // order ids already announced (real-time or poll), seeded on first load
+
+  const ring = (label) => {
+    if (prefs && prefs.kitchen === false) return;
+    toast(label, "warn");
+    if (soundOn()) playAlert("kitchen");
+  };
+  // instant: the server pushes every new order; refresh the board and ring the kitchen bell
+  useRealtime("order.new", (m) => {
+    const o = m.order;
+    if (alerted.current) alerted.current.add(String(o.id));
+    reload();
+    const where = o.table ? t("table_n", { t: o.table }) : o.guest_label || t(`ch_${o.channel}`);
+    ring(`${t("kds_new_order")} · ${where} · #${String(o.public_no).slice(-4)}`);
+  });
+  // fallback: if the socket was down, the 4-second poll still spots new tickets and rings once
+  useEffect(() => {
+    const tickets = data?.tickets;
+    if (!tickets) return;
+    const ids = tickets.map((tk) => String(tk.order_id));
+    if (alerted.current === null) { alerted.current = new Set(ids); return; }
+    const fresh = tickets.filter((tk) => tk.lane === "new" && !alerted.current.has(String(tk.order_id)));
+    ids.forEach((id) => alerted.current.add(id));
+    if (fresh.length) {
+      const tk = fresh[0];
+      ring(`${t("kds_new_order")} · ${tk.table ? t("table_n", { t: tk.table }) : tk.guest_label || t(`ch_${tk.channel}`)}${fresh.length > 1 ? ` +${fresh.length - 1}` : ""}`);
+    }
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const move = async (tk, items, to) => {
     setBusy(tk.order_id);

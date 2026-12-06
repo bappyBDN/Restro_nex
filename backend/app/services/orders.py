@@ -11,7 +11,7 @@ from app.core.utils import business_day, now_utc
 from app.models import (
     Branch, DiningTable, Order, OrderEvent, OrderItem, OrderItemModifier, ServiceTask, ServiceTaskItem, TableSession,
 )
-from . import inventory, tasks
+from . import alerts, inventory, tasks
 from .pricing import clean_note, price_lines
 
 TERMINAL_ITEM = ("SERVED", "COLLECTED", "CANCELLED")
@@ -108,6 +108,12 @@ def place_order(db: Session, *, tenant_id: uuid.UUID, branch: Branch, channel: s
             db.add(OrderItemModifier(order_item_id=item.id, modifier_option_id=o.id, group_name=g.name_en,
                                      option_name=o.name, price_delta_paisa=o.price_delta_paisa))
     event(db, order, "order.placed", actor_id=actor_id, data={"channel": channel, "lines": len(priced)})
+    kitchen_items = sum(1 for p in priced if p.item.station_id is not None)
+    table_code = None
+    if table_session:
+        tbl = db.get(DiningTable, table_session.table_id)
+        table_code = tbl.code if tbl else None
+    alerts.kitchen_alert(db, order, branch, table=table_code, items=kitchen_items)
 
     if table_session and table_session.state == "SEATED":
         table_session.state = "ACTIVE"

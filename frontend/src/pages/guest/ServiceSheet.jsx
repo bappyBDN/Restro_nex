@@ -3,7 +3,8 @@ import { Ico } from "./icons";
 import { useNow } from "../../components/ui";
 
 const ROWS = [["TAKE_ORDER", "menu", "takeOrder", "takeOrderSub"], ["CALL_WAITER", "waiter", "callWaiter", "callWaiterSub"],
-  ["WATER", "water", "water", "waterSub"], ["BILL_REQUEST", "bill", "requestBill", "requestBillSub"]];
+  ["WATER", "water", "water", "waterSub"], ["CLEAN_TABLE", "clean", "cleanTable", "cleanTableSub"],
+  ["BILL_REQUEST", "bill", "requestBill", "requestBillSub"]];
 
 export function agoText(ts, now, c) {
   const m = Math.floor((now - ts) / 60000);

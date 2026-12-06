@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { get } from "../lib/api";
+import { useAlertPrefs, useRealtime, useRealtimeStatus } from "../lib/realtime";
 
-/* Staff alert for guest requests (call waiter, take order, water, bill).
-   Polls the existing GET /tasks (already filtered to the user's own + unassigned tasks for waiters),
-   and when a new guest request appears: toast with table + guest message, and a short tone.
-   The first load only seeds what is already known, so opening the app never replays old alerts. */
+/* Staff alerts for guest requests: call waiter / take order / water (→ "waiter" switch), table cleaning (→ "cleaning"),
+   bill request (→ "billing"). New requests arrive instantly over the WebSocket; a polling fallback (8 s while the socket
+   is down, 30 s while it is live) catches anything missed. Both paths share one "seen" set, so a request is announced
+   exactly once — except when the guest asks again, which re-alerts on purpose.
+   The first poll only seeds what already exists, so opening the app never replays old alerts. */
 
-const GUEST_TYPES = ["CALL_WAITER", "TAKE_ORDER", "WATER", "BILL_REQUEST"];
-export const SOUND_KEY = "rnx_task_sound"; // new key: "0" = muted
+export const CATEGORY = { CALL_WAITER: "waiter", TAKE_ORDER: "waiter", WATER: "waiter", CLEAN_TABLE: "cleaning", BILL_REQUEST: "billing" };
+const GUEST_TYPES = Object.keys(CATEGORY);
+export const SOUND_KEY = "rnx_task_sound"; // personal mute on this device: "0" = muted
 
 export const soundOn = () => localStorage.getItem(SOUND_KEY) !== "0";
 
 let ctx;
+/** Short soft tone (used for small confirmations, not for guest alerts). */
 export function chime() {
   try {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
@@ -29,11 +33,40 @@ export function chime() {
   } catch { /* audio not available: the toast still shows */ }
 }
 
-export function useTaskAlerts({ enabled, notify, onNew }) {
+const seen = new Set();
+let seeded = false;
+
+/**
+ * enabled: user handles tasks · notify: show toast/sound (owners only get the bell count)
+ * userId / seeAll: waiters are alerted for their own and unassigned requests; managers for all
+ * onNew(tasks): called with fresh requests that the manager's switches allow
+ */
+export function useTaskAlerts({ enabled, notify, userId, seeAll, onNew }) {
   const [count, setCount] = useState(0);
-  const seen = useRef(null);
+  const prefs = useAlertPrefs();
+  const live = useRealtimeStatus() === "live";
   const cb = useRef(onNew);
   cb.current = onNew;
+  const ctxRef = useRef({});
+  ctxRef.current = { prefs, notify, userId, seeAll, enabled };
+
+  const allowed = (task) => {
+    const c = ctxRef.current;
+    const cat = CATEGORY[task.type];
+    if (!c.enabled || !c.notify || !cat) return false;
+    if (c.prefs && c.prefs[cat] === false) return false;
+    return c.seeAll || !task.assignee_id || String(task.assignee_id) === String(c.userId);
+  };
+
+  useRealtime("task.new", (m) => {
+    const task = { ...m.task, category: m.category };
+    const id = String(task.id);
+    const fresh = !seen.has(id);
+    seen.add(id);
+    if (fresh) setCount((n) => n + 1);
+    if ((fresh || task.repeat) && allowed(task)) cb.current?.([task]);
+  });
+
   useEffect(() => {
     if (!enabled) return undefined;
     let stop = false;
@@ -42,18 +75,19 @@ export function useTaskAlerts({ enabled, notify, onNew }) {
       try {
         const d = await get("/tasks");
         if (stop) return;
-        const open = d.tasks.filter((x) => x.state !== "ACKNOWLEDGED");
-        setCount(open.length);
+        setCount(d.tasks.filter((x) => x.state !== "ACKNOWLEDGED").length);
         const ids = d.tasks.map((x) => String(x.id));
-        if (seen.current === null) { seen.current = new Set(ids); return; }
-        const fresh = d.tasks.filter((x) => GUEST_TYPES.includes(x.type) && !seen.current.has(String(x.id)));
-        ids.forEach((id) => seen.current.add(id));
-        if (fresh.length && notify) cb.current?.(fresh);
+        if (!seeded) { ids.forEach((id) => seen.add(id)); seeded = true; return; }
+        const fresh = d.tasks.filter((x) => GUEST_TYPES.includes(x.type) && !seen.has(String(x.id)));
+        ids.forEach((id) => seen.add(id));
+        const show = fresh.filter(allowed);
+        if (show.length) cb.current?.(show);
       } catch { /* offline or signed out: try again next tick */ }
     };
     tick();
-    const iv = setInterval(tick, 8000);
+    const iv = setInterval(tick, live ? 30000 : 8000);
     return () => { stop = true; clearInterval(iv); };
-  }, [enabled, notify]);
+  }, [enabled, live]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return count;
 }

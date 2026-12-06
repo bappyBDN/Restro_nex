@@ -38,6 +38,11 @@ class Branch(TenantMixin, TimestampMixin, Base):
     service_charge_bp: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     qr_auto_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     task_ack_seconds: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
+    # manager-controlled staff alerts (notification + sound), all on by default
+    alert_waiter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    alert_cleaning: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    alert_billing: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
+    alert_kitchen: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     payment_methods: Mapped[str] = mapped_column(String(120), default="CASH,BKASH,NAGAD,BANGLA_QR,CARD", server_default="CASH,BKASH,NAGAD,BANGLA_QR,CARD", nullable=False)
     receipt_footer: Mapped[str | None] = mapped_column(String(200))
     menu_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

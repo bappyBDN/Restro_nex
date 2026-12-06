@@ -98,6 +98,13 @@ URL regression checks (no running database needed): `cd backend` then `python -m
 
 Notes: the free plan sleeps when idle, which pauses the background worker (task escalation, email delivery). Use Starter or higher for a restaurant in service.
 
+## Real-time alerts & sounds
+
+Guest requests (call waiter, water, table cleaning, bill) and new kitchen orders reach staff instantly over a
+WebSocket with a loud alert sound; managers switch each type on/off in **Settings → Alerts & sounds**.
+Custom sounds go in `frontend/public/sounds/` as `service-alert.mp3|wav` and `kitchen-order.mp3|wav`.
+Details: [docs/REALTIME_ALERTS.md](docs/REALTIME_ALERTS.md).
+
 ## Guest QR: seating & reservations
 The guest page (`/m/<table-code>`) has four tabs: **Menu**, **Seating**, **My order** and **Rewards**.
 
