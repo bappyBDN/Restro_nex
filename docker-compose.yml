@@ -1,0 +1,29 @@
+# Local run of the production image:  docker compose up --build   →  http://localhost:8000
+# Uses backend/.env for the database and AI keys (DATABASE_URL, DEEPSEEK_API_KEY, GROQ_API_KEYS, optional AZURE_SPEECH_*).
+# Render builds the same Dockerfile (see render.yaml). Voice output needs outbound internet (Edge neural voice / gTTS).
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: restonex:latest
+    container_name: restonex
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: "8000"
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:8000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8000}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      # voice answers: azure (if keyed) -> free Edge bn-BD neural voice -> gTTS -> the browser's own voice
+      TTS_ENGINES: ${TTS_ENGINES:-azure,edge,gtts}
+      EDGE_TTS_VOICE_BN: ${EDGE_TTS_VOICE_BN:-bn-BD-NabanitaNeural}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3

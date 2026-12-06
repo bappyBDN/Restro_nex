@@ -1,0 +1,48 @@
+# Render Blueprint: New → Blueprint → select this repo. Render builds the root Dockerfile.
+# Secrets marked `sync: false` are entered in the Render dashboard (never committed).
+services:
+  - type: web
+    name: restonex
+    runtime: docker
+    plan: starter            # free plan also works, but it sleeps when idle and stops the background worker
+    region: singapore        # closest to the Neon database (ap-southeast-1)
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # paste your Neon connection string
+      - key: JWT_SECRET
+        generateValue: true  # Render creates a long random secret
+      - key: PUBLIC_APP_URL
+        value: https://restro-nex.onrender.com
+      - key: CORS_ORIGINS
+        value: https://restro-nex.onrender.com
+      - key: OTP_DEV_MODE
+        value: "true"        # set to "false" once SMTP / WhatsApp delivery is connected
+      - key: SEED_DEMO
+        value: "false"       # "true" on the first deploy to load the Spice Garden demo
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        value: RestoNex <no-reply@restonex.app>
+      # ---- খবর নিন · RestroNex AI Copilot (enter keys in the dashboard; never commit them)
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: GROQ_API_KEYS
+        sync: false          # one or more Groq keys, comma-separated (same organization quota)
+      - key: AZURE_SPEECH_KEY
+        sync: false          # natural Bangladesh Bangla voice (bn-BD-NabanitaNeural); free tier 0.5M chars/month
+      - key: AZURE_SPEECH_REGION
+        sync: false          # e.g. southeastasia
+      - key: AI_PLAN_LIMITS
+        value: starter:30/600,growth:100/2500,chain:500/15000,default:50/1000
+      - key: AI_MONTHLY_BUDGET_USD
+        value: "5"
