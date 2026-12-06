@@ -21,7 +21,7 @@ from app.models import (
 )
 from app.services import loyalty, orders as order_svc, tasks as task_svc
 from app.services.identity import start_otp, verify_otp
-from app.services.pricing import calc_bill
+from app.services.pricing import calc_bill, clean_note
 from .floor import active_session, open_session
 from .menu import serialize_menu
 
@@ -171,19 +171,23 @@ def guest_order(body: GuestOrderIn, idempotency_key: str = Header(alias="Idempot
 
 
 class RequestIn(BaseModel):
-    type: str = "CALL_WAITER"
+    type: str = "CALL_WAITER"  # CALL_WAITER | TAKE_ORDER | WATER | BILL_REQUEST
+    note: str | None = Field(default=None, max_length=160)  # optional message for the waiter
 
 
 @router.post("/requests")
 def guest_request(body: RequestIn, x_guest_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     g, ts = guest_from_token(db, x_guest_token)
     kind = body.type.upper()
-    if kind not in ("CALL_WAITER", "WATER", "BILL_REQUEST"):
+    if kind not in ("CALL_WAITER", "TAKE_ORDER", "WATER", "BILL_REQUEST"):
         raise ApiError(400, "VALIDATION_FAILED", "Unknown request")
+    note = clean_note(body.note, 160)
     if not ts or ts.state == "CLOSED":
         raise ApiError(409, "TABLE_SESSION_INACTIVE", "Your table session has ended")
     branch = db.get(Branch, g.branch_id)
-    task = task_svc.create_task(db, tenant_id=g.tenant_id, branch=branch, type_=kind, table_session=ts)
+    task = task_svc.create_task(db, tenant_id=g.tenant_id, branch=branch, type_=kind, table_session=ts, note=note)
+    if note and task.note != note:  # asked again within the de-dupe window: keep the newest message
+        task.note = note
     if kind == "BILL_REQUEST" and ts.state in ("SEATED", "ACTIVE"):
         ts.state = "BILLING"
         ts.version += 1

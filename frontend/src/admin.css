@@ -338,3 +338,58 @@
 @media (max-width: 420px) {
   .card .hd { flex-wrap: wrap; height: auto; min-height: 52px; padding-top: 8px; padding-bottom: 8px; row-gap: 6px; }
 }
+
+/* ---------- owner overview ---------- */
+.att-act { display: inline-flex; gap: 6px; flex: none; }
+.owner-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+.ord-stats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ord-stats li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 40px; align-items: center; gap: 10px; font-size: 14px; }
+.ord-stats i { width: 10px; height: 10px; border-radius: 3px; }
+.ord-stats b { font-size: 18px; }
+.ord-stats small { text-align: right; }
+.pl-list { margin: 0; display: flex; flex-direction: column; }
+.pl-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
+.pl-list dt { color: var(--ink-600); }
+.pl-list dd { margin: 0; font-weight: 500; }
+.pl-list .sub dt, .pl-list .sub dd { font-weight: 600; color: var(--ink-900); }
+.pl-list .total { border-bottom: 0; padding-top: 12px; font-size: 16px; }
+.pl-list .total dt { font-weight: 700; color: var(--ink-900); }
+.pl-list .total dd { font-weight: 700; }
+.pl-list .total.profit dd { color: var(--ok); }
+.pl-list .total.loss dd { color: var(--err); }
+.rank { width: 22px; text-align: center; color: var(--ink-400); font-weight: 600; }
+.owner-g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) {
+  .owner-row { grid-template-columns: 1fr; }
+  .owner-g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .owner-g3 > :first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .owner-g3 { grid-template-columns: 1fr; }
+  .att-act { width: 100%; justify-content: flex-end; }
+}
+
+/* ---------- menu: price & discount ---------- */
+.mm-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; }
+.mm-actions .btn.disc-on { border-color: var(--err-line); color: var(--err); background: var(--err-bg); }
+.disc-chip { position: absolute; right: 8px; top: 8px; padding: 3px 9px; border-radius: 20px; font-size: 12px; font-weight: 700; background: var(--surface); color: var(--ink-600); border: 1px solid var(--line); }
+.disc-chip.on { background: var(--err); color: #fff; border-color: var(--err); }
+.disc-price { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 2px 0 4px; color: var(--err); }
+.disc-preview { padding: 12px 14px; margin-top: 6px; }
+.disc-preview .row { gap: 10px; padding: 3px 0; }
+.pick-dishes { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.pick-list { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 10px; }
+.pick-row { display: flex; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.pick-row:last-child { border-bottom: 0; }
+.pick-row input { width: 18px; height: 18px; accent-color: var(--brand); }
+s.was { color: var(--ink-400); font-weight: 400; margin-right: 6px; text-decoration-thickness: 1px; }
+.mi-off { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 20px; background: var(--err); color: #fff; font-size: 11px; font-weight: 700; }
+
+/* ---------- header bell: open service tasks ---------- */
+.task-bell { position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--r-sm); border: 1px solid var(--line); color: var(--ink-600); background: var(--surface); }
+.task-bell:hover { text-decoration: none; color: var(--ink-900); border-color: var(--ink-400); }
+.task-bell.has { color: var(--warn); border-color: var(--warn-line); background: var(--warn-bg); }
+.task-bell-n { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--err); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
+.task-note { padding: 8px 10px; border-radius: var(--r-sm); background: var(--warn-bg); border: 1px solid var(--warn-line); }
+/* task header: badges wrap instead of overflowing on narrow phones */
+.task .tt { flex-wrap: wrap; row-gap: 6px; }

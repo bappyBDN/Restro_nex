@@ -2,7 +2,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContaine
 import { METHOD_LABEL, tk0, tkShort } from "../lib/format";
 
 // One accent hue for single-series charts; neutrals for everything else. One y-axis per chart.
-const C = { line: "#1f6b4e", fill: "#1f6b4e", bar: "#c9ddd2", barHi: "#1f6b4e", grid: "#f0eeea", axis: "#96918a" };
+const C = { line: "#1f6b4e", fill: "#1f6b4e", bar: "#c9ddd2", barHi: "#1f6b4e", grid: "#f0eeea", axis: "#6f6b65" }; // axis text: 4.5:1+ on cards
 const axis = { stroke: C.axis, fontSize: 11, tickLine: false, axisLine: false };
 
 function Tip({ active, payload, label, fmt = tk0, extra, name }) {

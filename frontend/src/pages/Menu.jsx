@@ -23,8 +23,12 @@ function InlinePrice({ value, onSave, disabled, label }) {
   );
 }
 
+// Same rounding as the server (services/pricing.py): whole paisa, half-up; never below ৳0.
+export const afterDiscount = (p, kind, value) => (kind === "PERCENT" ? Math.max(0, p - Math.floor((p * value * 100 + 5000) / 10000)) : Math.max(0, p - value));
+const discountText = (d) => (d.kind === "PERCENT" ? `${d.value}%` : tk(d.value));
+
 export default function Menu() {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const { t } = useLang();
   const toast = useToast();
   const dlg = useDialog();
@@ -35,7 +39,10 @@ export default function Menu() {
   const [editor, setEditor] = useState(null);
   const [bulk, setBulk] = useState(false);
   const [hist, setHist] = useState(null);
+  const [priceFor, setPriceFor] = useState(null);
+  const [discFor, setDiscFor] = useState(null);
   const canPrice = can("menu.price");
+  const canDiscount = canPrice && ["owner", "manager"].includes(me.role.key); // server enforces the same rule
   const canEdit = can("menu.edit");
 
   if (loading) return <PageSkeleton />;
@@ -117,17 +124,28 @@ export default function Menu() {
                   <div style={{ position: "relative" }}>
                     <Thumb src={m.image_url} w={480} alt={m.name_en} />
                     {!m.is_archived && <span className="status-chip">{m.is_available ? <Badge kind="ok">Available</Badge> : <Badge kind="da">Sold out</Badge>}</span>}
+                    {m.discount_setting && <span className={`disc-chip ${m.discount_setting.active ? "on" : ""}`}>
+                      {m.discount_setting.active ? t("off_n", { v: discountText(m.discount_setting) }) : t("disc_scheduled")}</span>}
                   </div>
                   <div className="b">
                     <div className="title">
                       <b>{m.name_en}</b>
                       {m.variants.length <= 1 && <InlinePrice value={m.base_price_paisa} disabled={!canPrice || m.is_archived} onSave={(p) => savePrice(m, p, m.variants[0]?.id)} />}
                     </div>
+                    {m.discount_setting?.active && <div className="disc-price small">
+                      <span className="strong num">{t("now_price", { p: tk(m.price_from_final_paisa) })}</span>
+                      <s className="muted num">{tk(m.price_from_paisa)}</s>
+                      {m.discount_setting.ends_at && <span className="muted"> · {t("until_d", { d: dateTime(m.discount_setting.ends_at) })}</span>}</div>}
                     <div className="cat">{catName(m.category_id)}{m.name_bn ? ` · ${m.name_bn}` : ""}</div>
                     {m.variants.length > 1 && <div style={{ marginTop: 2 }}>{m.variants.map((v) => (
                       <div key={v.id} className="row small" style={{ gap: 6, minHeight: 26 }}><span className="sp muted" style={{ fontSize: 13 }}>{v.name}</span>
                         <InlinePrice value={v.price_paisa} label={v.name} disabled={!canPrice || m.is_archived} onSave={(p) => savePrice(m, p, v.id)} /></div>))}</div>}
                     <div className="desc">{m.description_en || <span className="muted">No description</span>}</div>
+                    {!m.is_archived && (canPrice || canDiscount) && <div className="mm-actions">
+                      {canPrice && <button type="button" className="btn sm" onClick={() => setPriceFor(m)}>{t("change_price")}</button>}
+                      {canDiscount && <button type="button" className={`btn sm ${m.discount_setting ? "disc-on" : ""}`} onClick={() => setDiscFor(m)}>
+                        {m.discount_setting ? t("edit_discount") : t("add_discount")}</button>}
+                    </div>}
                     <div className="meta">{m.station_name || "Counter item"}{m.groups.length ? ` · ${m.groups.length} option group${m.groups.length > 1 ? "s" : ""}` : ""}
                       {fc !== null && <> · food cost <span className={fc > 38 ? "down" : ""}>{fc}%</span></>}</div>
                   </div>
@@ -151,6 +169,8 @@ export default function Menu() {
       {editor && <ItemEditor menu={data} item={editor.isNew ? null : editor} defaultCat={data.categories.some((c) => c.id === cat) ? cat : null} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); reload(); }} />}
       {bulk && <BulkPrice menu={data} onClose={() => setBulk(false)} onDone={() => { setBulk(false); reload(); }} />}
       {hist && <PriceHistory item={hist} onClose={() => setHist(null)} />}
+      {priceFor && <PriceModal item={priceFor} onClose={() => setPriceFor(null)} onSave={savePrice} />}
+      {discFor && <DiscountModal item={discFor} onClose={() => setDiscFor(null)} onDone={() => { setDiscFor(null); reload(); }} />}
     </>
   );
 }
@@ -167,16 +187,110 @@ function PriceHistory({ item, onClose }) {
   );
 }
 
+/** Change the price of one dish (each size separately when it has sizes). */
+function PriceModal({ item, onClose, onSave }) {
+  const { t } = useLang();
+  const rows = item.variants.length > 1 ? item.variants.map((v) => ({ id: v.id, label: v.name, old: v.price_paisa }))
+    : [{ id: item.variants[0]?.id || null, label: item.name_en, old: item.base_price_paisa }];
+  const [vals, setVals] = useState(() => Object.fromEntries(rows.map((r) => [r.id || "base", r.old])));
+  const [busy, setBusy] = useState(false);
+  const changed = rows.filter((r) => vals[r.id || "base"] > 0 && vals[r.id || "base"] !== r.old);
+  const save = async () => {
+    setBusy(true);
+    for (const r of changed) await onSave(item, vals[r.id || "base"], r.id);
+    setBusy(false); onClose();
+  };
+  return (
+    <Modal title={t("change_price_t", { n: item.name_en })} onClose={onClose}
+      footer={<><button type="button" className="btn ghost" onClick={onClose}>{t("cancel")}</button>
+        <button type="button" className="btn pri" disabled={busy || !changed.length} onClick={save}>{busy ? t("saving") : t("save")}</button></>}>
+      <p className="muted" style={{ marginTop: 0 }}>{t("price_hint")}</p>
+      {rows.map((r) => (
+        <label key={r.id || "base"} className="field">{r.label} <span className="muted small">· {t("now_label")} {tk(r.old)}</span>
+          <TakaInput value={vals[r.id || "base"]} onChange={(v) => setVals({ ...vals, [r.id || "base"]: v })} aria-label={r.label} />
+        </label>))}
+    </Modal>
+  );
+}
+
+const toLocalInput = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+/** Owner/manager: a running or scheduled discount on one dish. Applies to the dish/size price, not add-ons. */
+function DiscountModal({ item, onClose, onDone }) {
+  const { t } = useLang();
+  const toast = useToast();
+  const dlg = useDialog();
+  const cur = item.discount_setting;
+  const [kind, setKind] = useState(cur?.kind || "PERCENT");
+  const [value, setValue] = useState(cur ? cur.value : 0); // percent number, or paisa for FLAT
+  const [starts, setStarts] = useState(toLocalInput(cur?.starts_at));
+  const [ends, setEnds] = useState(toLocalInput(cur?.ends_at));
+  const [busy, setBusy] = useState(false);
+  const prices = item.variants.length > 1 ? item.variants.map((v) => [v.name, v.price_paisa]) : [[item.name_en, item.base_price_paisa]];
+  const lowest = Math.min(...prices.map(([, p]) => p));
+  const err = !(value > 0) ? t("disc_need_value")
+    : kind === "PERCENT" && (value < 1 || value > 90) ? t("disc_pct_range")
+    : kind === "FLAT" && value >= lowest ? t("disc_flat_range", { p: tk(lowest) })
+    : starts && ends && new Date(ends) <= new Date(starts) ? t("disc_dates") : null;
+  const save = async () => {
+    setBusy(true);
+    try {
+      await put(`/menu/items/${item.id}/discount`, { kind, value: Number(value), starts_at: starts ? new Date(starts).toISOString() : null, ends_at: ends ? new Date(ends).toISOString() : null });
+      toast(t("disc_saved", { n: item.name_en })); onDone();
+    } catch (e) { toast(e.message, "err"); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!(await dlg.confirm({ title: t("remove_discount"), body: t("remove_disc_q", { n: item.name_en }), okLabel: t("remove_discount"), danger: true }))) return;
+    try { await del(`/menu/items/${item.id}/discount`); toast(t("disc_removed", { n: item.name_en })); onDone(); } catch (e) { toast(e.message, "err"); }
+  };
+  return (
+    <Modal title={t("discount_t", { n: item.name_en })} onClose={onClose}
+      footer={<>{cur && <button type="button" className="btn ghost danger-t" onClick={remove}>{t("remove_discount")}</button>}<span className="sp" />
+        <button type="button" className="btn ghost" onClick={onClose}>{t("cancel")}</button>
+        <button type="button" className="btn pri" disabled={busy || !!err} onClick={save}>{busy ? t("saving") : t("save")}</button></>}>
+      <div className="seg" role="group" aria-label={t("disc_type")} style={{ marginBottom: 12 }}>
+        <button type="button" aria-pressed={kind === "PERCENT"} className={kind === "PERCENT" ? "on" : ""} onClick={() => { setKind("PERCENT"); setValue(0); }}>{t("disc_pct")}</button>
+        <button type="button" aria-pressed={kind === "FLAT"} className={kind === "FLAT" ? "on" : ""} onClick={() => { setKind("FLAT"); setValue(0); }}>{t("disc_flat")}</button>
+      </div>
+      <label className="field">{kind === "PERCENT" ? t("disc_pct_l") : t("disc_flat_l")}
+        {kind === "PERCENT"
+          ? <input type="number" min={1} max={90} inputMode="numeric" value={value || ""} onChange={(e) => setValue(Math.round(+e.target.value) || 0)} />
+          : <TakaInput value={value} onChange={setValue} aria-label={t("disc_flat_l")} />}
+      </label>
+      <div className="form-grid" style={{ gridTemplateColumns: "repeat(2, minmax(0,1fr))" }}>
+        <label className="field">{t("disc_start")}<input type="datetime-local" value={starts} onChange={(e) => setStarts(e.target.value)} /><span className="hint">{t("disc_start_h")}</span></label>
+        <label className="field">{t("disc_end")}<input type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} /><span className="hint">{t("disc_end_h")}</span></label>
+      </div>
+      {err && value > 0 && <p className="small err-t" role="alert">{err}</p>}
+      <div className="card disc-preview">
+        <div className="small muted" style={{ marginBottom: 6 }}>{t("disc_preview")}</div>
+        {prices.map(([l, p]) => (
+          <div key={l} className="row small"><span className="sp">{l}</span>{value > 0 && !err && <s className="muted num">{tk(p)}</s>}
+            <b className="num">{tk(value > 0 && !err ? afterDiscount(p, kind, Number(value)) : p)}</b></div>))}
+        <p className="small muted" style={{ margin: "8px 0 0" }}>{t("disc_note")}</p>
+      </div>
+    </Modal>
+  );
+}
+
 function BulkPrice({ menu, onClose, onDone }) {
   const toast = useToast();
+  const { t } = useLang();
   const [f, setF] = useState({ category_id: "", mode: "percent", value: 5, round_to: 5 });
+  const [picked, setPicked] = useState([]);
+  const [pq, setPq] = useState("");
   const [preview, setPreview] = useState(null);
-  const body = { ...f, category_id: f.category_id || null, value: Number(f.value) };
+  const choosing = f.category_id === "__pick";
+  const body = { ...f, category_id: choosing ? null : f.category_id || null, item_ids: choosing ? picked : null, value: Number(f.value) };
   useEffect(() => {
     const t = setTimeout(() => post("/menu/bulk-price", { ...body, apply: false }).then((r) => setPreview(r.changes)).catch(() => {}), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f]);
+  }, [f, picked]);
   const changed = (preview || []).filter((c) => c.new_price_paisa !== c.old_price_paisa).length;
   const apply = async () => {
     try { await post("/menu/bulk-price", { ...body, apply: true }); toast(`${changed} prices updated`); onDone(); } catch (e) { toast(e.message, "err"); }
@@ -184,11 +298,18 @@ function BulkPrice({ menu, onClose, onDone }) {
   return (
     <Modal wide title="Adjust prices" onClose={onClose} footer={<><span className="sp small muted">Review the new prices below before applying.</span><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn pri" onClick={apply} disabled={!changed}>Apply to {changed} prices</button></>}>
       <div className="form-grid" style={{ gridTemplateColumns: "repeat(4, minmax(0,1fr))" }}>
-        <label className="field">Dishes<select value={f.category_id} onChange={(e) => setF({ ...f, category_id: e.target.value })}><option value="">Whole menu</option>{menu.categories.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label>
+        <label className="field">Dishes<select value={f.category_id} onChange={(e) => setF({ ...f, category_id: e.target.value })}><option value="">Whole menu</option><option value="__pick">{t("choose_dishes")}</option>{menu.categories.map((c) => <option key={c.id} value={c.id}>{c.name_en}</option>)}</select></label>
         <label className="field">Change by<select value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })}><option value="percent">Percent</option><option value="flat">Taka</option></select></label>
         <label className="field">Amount<input type="number" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} /><div className="hint">Negative to reduce</div></label>
         <label className="field">Round to<select value={f.round_to} onChange={(e) => setF({ ...f, round_to: +e.target.value })}>{[1, 5, 10, 20, 50].map((v) => <option key={v} value={v}>Nearest ৳{v}</option>)}</select></label>
       </div>
+      {choosing && <div className="pick-dishes">
+        <input className="inp search" type="search" placeholder={t("search_dishes")} aria-label={t("search_dishes")} value={pq} onChange={(e) => setPq(e.target.value)} />
+        <div className="pick-list">{menu.items.filter((m) => !m.is_archived && (!pq || `${m.name_en} ${m.name_bn || ""}`.toLowerCase().includes(pq.toLowerCase()))).map((m) => (
+          <label key={m.id} className="pick-row"><input type="checkbox" checked={picked.includes(m.id)}
+            onChange={(e) => setPicked(e.target.checked ? [...picked, m.id] : picked.filter((x) => x !== m.id))} /><span className="sp">{m.name_en}</span><span className="muted num small">{tk(m.price_from_paisa)}</span></label>))}</div>
+        <div className="small muted">{t("n_picked", { n: picked.length })}</div>
+      </div>}
       <div className="card" style={{ maxHeight: 340, overflow: "auto" }}>
         <table className="t"><thead><tr><th>Dish</th><th className="r">Current</th><th className="r">New</th><th className="r">Difference</th></tr></thead>
           <tbody>{(preview || []).map((c, i) => <tr key={i}><td>{c.label}</td><td className="r num muted">{tk(c.old_price_paisa)}</td><td className="r num strong">{tk(c.new_price_paisa)}</td>

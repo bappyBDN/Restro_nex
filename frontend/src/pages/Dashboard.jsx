@@ -5,6 +5,7 @@ import { dayLabel, hhmm, pct, since, tk0 } from "../lib/format";
 import { Badge, Disclosure, ErrorBox, Icon, PageHead, PageSkeleton, Status, Thumb, useData } from "../components/ui";
 import { BarsChart, TrendChart } from "../components/charts";
 import { get } from "../lib/api";
+import OwnerOverview from "./OwnerOverview";
 
 // Where each attention item is resolved. Approvals open the Expenses tab directly.
 const ATT = { escalated: ["da", "/app/waiter", "tasks.use"], late: ["wa", "/app/kitchen", "kitchen.use"],
@@ -14,7 +15,13 @@ const PIPE = [["new", "pipe_new", "var(--info)"], ["preparing", "pipe_preparing"
 const QUICK = [["/app/pos", "pos", "new_order", ["pos.use"]], ["/app/floor", "floor", "nav_tables", ["floor.view"]], ["/app/kitchen", "kds", "kitchen", ["kitchen.use"]],
   ["/app/orders", "orders", "orders", ["orders.view"]], ["/app/sales", "rep", "nav_reports", ["reports.sales"]], ["/app/finance", "fin", "nav_finance", ["finance.view"]]];
 
+// Owners get the business view; everyone else with dashboard access keeps the operations view.
 export default function Dashboard() {
+  const { me } = useAuth();
+  return me.role.key === "owner" ? <OwnerOverview /> : <OpsOverview />;
+}
+
+function OpsOverview() {
   const { can, canAny, me } = useAuth();
   const { t } = useLang();
   const { data: d, error, loading, reload } = useData(() => get("/dashboard/overview"), [], { poll: 30000 });

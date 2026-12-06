@@ -6,7 +6,8 @@ import { mmss } from "../lib/format";
 import { useShell } from "../components/Layout";
 import { Badge, ErrorBox, Icon, Loading, Modal, PageHead, PageSkeleton, Switch, Thumb, useData, useNow, useToast } from "../components/ui";
 
-const LANES = [["new", "lane_new", "var(--info)"], ["preparing", "lane_preparing", "#d39a3a"], ["ready", "lane_ready", "var(--ok)"]];
+// lane colours are the app's status codes: new = info blue, preparing = amber, ready = ok green
+const LANES = [["new", "lane_new", "kds_hint_new"], ["preparing", "lane_preparing", "kds_hint_preparing"], ["ready", "lane_ready", "kds_hint_ready"]];
 const EMPTY = { new: "no_new", preparing: "no_cooking", ready: "no_ready" };
 
 export default function Kitchen() {
@@ -30,6 +31,15 @@ export default function Kitchen() {
   if (loading && !data) return <PageSkeleton />;
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   const tickets = data.tickets || [];
+  const isLate = (tk) => tk.due_at && tk.lane !== "ready" && new Date(tk.due_at).getTime() < now;
+  const lateN = tickets.filter(isLate).length;
+  // "all day": what still has to be cooked, summed across open tickets
+  const todo = {};
+  tickets.forEach((tk) => tk.items.forEach((i) => { if (i.status === "PLACED" || i.status === "PREPARING") todo[i.name] = (todo[i.name] || 0) + i.qty; }));
+  const allDay = Object.entries(todo).sort((a, b) => b[1] - a[1]);
+  // phones/tablets show one lane at a time: the count pills jump to their lane
+  const jumpTo = (key) => document.getElementById(`lane-${key}`)?.scrollIntoView({
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest", inline: "start" });
 
   const ticket = (tk) => {
     const age = now - new Date(tk.placed_at).getTime();
@@ -44,7 +54,7 @@ export default function Kitchen() {
         <div className="ticket-hd">
           <span className="where">{tk.table ? t("table_n", { t: tk.table }) : tk.guest_label || t(`ch_${tk.channel}`)}</span>
           <span className="no num">#{tk.public_no.slice(-4)}</span>
-          <span className={`age ${late ? "late" : warn ? "warn" : ""}`}>{mmss(age)}</span>
+          <span className={`age ${late ? "late" : warn ? "warn" : ""}`} title={t("kds_waiting")}><Icon k="clock" s={14} />{mmss(age)}</span>
         </div>
         <div className="ticket-meta">
           <Badge kind="n">{t(`ch_${tk.channel}`)}</Badge>
@@ -62,7 +72,7 @@ export default function Kitchen() {
                 {i.note && <div className="note">{t("note")}: {i.note}</div>}
               </div>
               {tk.lane === "preparing" && i.status === "PREPARING" && (
-                <button type="button" className="btn" disabled={busy === tk.order_id} onClick={() => move(tk, [i], "READY")}>{t("ready")}</button>
+                <button type="button" className="btn item-ready" disabled={busy === tk.order_id} onClick={() => move(tk, [i], "READY")}><Icon k="check" s={16} />{t("ready")}</button>
               )}
               {tk.lane === "preparing" && i.status === "READY" && <Badge kind="ok">{t("ready")}</Badge>}
               {tk.lane === "ready" && i.runner && <span className="small muted">{i.runner}</span>}
@@ -70,13 +80,13 @@ export default function Kitchen() {
           ))}
         </div>
         <div className="ticket-ft">
-          {tk.lane === "new" && <button type="button" className="btn pri" disabled={busy === tk.order_id} onClick={() => move(tk, placed, "PREPARING")}>{t("start_cooking")}</button>}
+          {tk.lane === "new" && <button type="button" className="btn kds-go go-new" disabled={busy === tk.order_id} onClick={() => move(tk, placed, "PREPARING")}>{t("start_cooking")}</button>}
           {tk.lane === "preparing" && <>
             {placed.length > 0 && <button type="button" className="btn" disabled={busy === tk.order_id} onClick={() => move(tk, placed, "PREPARING")}>{t("start_more", { n: placed.length })}</button>}
-            <button type="button" className="btn pri" disabled={busy === tk.order_id || !cooking.length} onClick={() => move(tk, cooking, "READY")}>{t("all_ready")}</button>
+            <button type="button" className="btn kds-go go-preparing" disabled={busy === tk.order_id || !cooking.length} onClick={() => move(tk, cooking, "READY")}>{t("all_ready")}</button>
           </>}
           {tk.lane === "ready" && (isPickup
-            ? <button type="button" className="btn pri" disabled={busy === tk.order_id} onClick={() => move(tk, tk.items, "COLLECTED")}>{t("handed")}</button>
+            ? <button type="button" className="btn kds-go go-ready" disabled={busy === tk.order_id} onClick={() => move(tk, tk.items, "COLLECTED")}>{t("handed")}</button>
             : <div className="small muted" style={{ flex: 1, padding: "10px 0" }}>{t("waiter_notified", { r: tk.items[0]?.runner ? ` · ${tk.items[0].runner}` : "" })}</div>)}
         </div>
       </article>
@@ -85,7 +95,7 @@ export default function Kitchen() {
 
   const tools = (
     <>
-      <div className="chips scroll-x" role="group" aria-label="Stations">
+      <div className="chips scroll-x kds-stations" role="group" aria-label="Stations">
         <button type="button" aria-pressed={!station} className={`chip ${!station ? "on" : ""}`} onClick={() => setStation("")}>{t("all_stations")}</button>
         {data.all_stations.map((s) => <button key={s.id} type="button" aria-pressed={station === s.id} className={`chip ${station === s.id ? "on" : ""}`} onClick={() => setStation(s.id)}>{s.name}</button>)}
       </div>
@@ -105,12 +115,24 @@ export default function Kitchen() {
           <button type="button" className="lang-btn" onClick={() => setLang(lang === "en" ? "bn" : "en")}>{t("switch_lang")}</button>
         </div>
       ) : <PageHead title={t("kitchen")} sub={t("kds_sub")}>{tools}</PageHead>}
+      <div className="kds-sum" role="status">
+        {LANES.map(([key, l]) => (
+          <button key={key} type="button" className={`kds-pill k-${key}`} aria-controls={`lane-${key}`} onClick={() => jumpTo(key)}><b className="num">{tickets.filter((x) => x.lane === key).length}</b>{t(l)}</button>
+        ))}
+        {lateN > 0 && <span className="kds-pill k-late"><b className="num">{lateN}</b>{t("kds_late")}</span>}
+        {allDay.length > 0 && (
+          <div className="kds-allday" aria-label={t("kds_all_day")}>
+            <span className="small muted">{t("kds_all_day")}</span>
+            {allDay.slice(0, 8).map(([n, q]) => <span key={n} className="ad"><b className="num">{q}×</b> {n}</span>)}
+          </div>
+        )}
+      </div>
       <div className="kds-board">
-        {LANES.map(([key, l, c]) => {
+        {LANES.map(([key, l, hint]) => {
           const list = tickets.filter((x) => x.lane === key);
           return (
-            <section key={key} className="lane" aria-label={t(l)}>
-              <div className="lane-hd"><i className="marker" style={{ background: c }} /><h3>{t(l)}</h3><span className="count num">{list.length}</span></div>
+            <section key={key} id={`lane-${key}`} className={`lane lane-${key}`} aria-label={t(l)}>
+              <div className="lane-hd"><i className="marker" /><div className="lane-t"><h3>{t(l)}</h3><span className="small">{t(hint)}</span></div><span className="count num">{list.length}</span></div>
               <div className="lane-body">
                 {list.map(ticket)}
                 {!list.length && <div className="empty">{t(EMPTY[key])}</div>}

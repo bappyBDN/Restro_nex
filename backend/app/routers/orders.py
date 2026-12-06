@@ -254,7 +254,7 @@ def task_view(db: Session, t: ServiceTask, names: dict) -> dict:
     items = task_svc.items_of(db, t.id)
     order = db.get(Order, t.order_id) if t.order_id else None
     hist = db.scalars(select(TaskEvent).where(TaskEvent.task_id == t.id).order_by(TaskEvent.at)).all()
-    return {"id": t.id, "type": t.type, "state": t.state, "table": table.code if table else None,
+    return {"id": t.id, "type": t.type, "state": t.state, "table": table.code if table else None, "table_id": t.table_id,
             "table_session_id": t.table_session_id, "order_no": order.public_no if order else None,
             "assignee_id": t.assignee_id, "assignee": names.get(t.assignee_id), "repeat_count": t.repeat_count,
             "note": t.note, "created_at": t.created_at.isoformat(),
@@ -280,7 +280,7 @@ def tasks_view(db: Session, rows: list[ServiceTask], names: dict) -> list[dict]:
     for h in db.scalars(select(TaskEvent).where(TaskEvent.task_id.in_(ids)).order_by(TaskEvent.at)).all():
         hist.setdefault(h.task_id, []).append({"type": h.event_type, "at": h.at.isoformat(),
                                                "who": names.get(h.assignee_id) or names.get(h.actor_id), "note": h.note})
-    return [{"id": t.id, "type": t.type, "state": t.state, "table": tables.get(t.table_id), "table_session_id": t.table_session_id,
+    return [{"id": t.id, "type": t.type, "state": t.state, "table": tables.get(t.table_id), "table_id": t.table_id, "table_session_id": t.table_session_id,
              "order_no": orders_.get(t.order_id), "assignee_id": t.assignee_id, "assignee": names.get(t.assignee_id),
              "repeat_count": t.repeat_count, "note": t.note, "created_at": t.created_at.isoformat(),
              "ack_deadline_at": t.ack_deadline_at.isoformat() if t.ack_deadline_at else None,

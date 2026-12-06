@@ -168,13 +168,14 @@ export default function Pos() {
             <div className="menu-grid">{items.map((m) => {
               const inCart = lines.filter((l) => l.menu_item_id === m.id).reduce((a, l) => a + l.qty, 0);
               return (
-                <button key={m.id} type="button" className={`mi ${m.is_available ? "" : "out"}`} onClick={() => add(m)} aria-label={`${nm(m)}, ${m.is_available ? tk(m.price_from_paisa) : t("sold_out")}`}>
+                <button key={m.id} type="button" className={`mi ${m.is_available ? "" : "out"}`} onClick={() => add(m)} aria-label={`${nm(m)}, ${m.is_available ? tk(m.price_from_final_paisa ?? m.price_from_paisa) : t("sold_out")}`}>
                   <Thumb src={m.image_url} w={320} alt="" />
                   {inCart > 0 && <span className="mi-n num" aria-hidden="true">{inCart}</span>}
                   <span className="mi-b">
                     <b>{nm(m)}</b>
                     <span className="st">{hasOptions(m) ? t("has_options") : m.station_name || t("counter_item")}</span>
-                    <span className="pr num">{m.is_available ? (m.variants.length > 1 ? t("from_price", { p: tk(m.price_from_paisa) }) : tk(m.price_from_paisa)) : t("sold_out")}</span>
+                    <span className="pr num">{m.is_available ? <>{m.discount && <s className="was">{tk(m.price_from_paisa)}</s>}{m.variants.length > 1 ? t("from_price", { p: tk(m.price_from_final_paisa ?? m.price_from_paisa) }) : tk(m.price_from_final_paisa ?? m.price_from_paisa)}</> : t("sold_out")}</span>
+                    {m.discount && m.is_available && <span className="mi-off">{t("off_n", { v: m.discount.kind === "PERCENT" ? `${m.discount.value}%` : tk(m.discount.value) })}</span>}
                   </span>
                 </button>
               );

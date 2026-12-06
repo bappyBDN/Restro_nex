@@ -9,7 +9,7 @@ import { tk } from "../../lib/format";
 import { hasOptions, initialSel, toLine } from "../../components/ItemOptions";
 import { makeCopy } from "./copy";
 import { THEME_COLOR, glassMode, loadGuestFonts } from "./theme";
-import { DIET, EMPTY_FILTER, applyFilter, classify, isFiltered } from "./filters";
+import { DIET, EMPTY_FILTER, applyFilter, classify, isFiltered, withDiscounts } from "./filters";
 import { Ico } from "./icons";
 import { GuestToastProvider, Sheet, Skeleton, Tick, useGuestToast } from "./kit";
 import MenuScreen, { FilterBody } from "./MenuScreen";
@@ -62,6 +62,8 @@ function Guest() {
   const [seating, setSeating] = useState(null);
   const [prefTable, setPrefTable] = useState(null);
   const pushedItem = useRef(false);
+  const seenOrders = useRef(null); // order ids already known for this table
+  const ownOrder = useRef(null); // the order this phone just placed (it navigates on its own)
 
   const custKey = info ? `rnx_cust_${info.restaurant.name}` : null;
   const custToken = custKey ? localStorage.getItem(custKey) : null;
@@ -72,7 +74,7 @@ function Guest() {
   useEffect(() => { localStorage.setItem(`rnx_cart_${qr}`, JSON.stringify(cart)); }, [cart, qr]);
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
 
-  useEffect(() => { api(`/public/qr/${qr}`, { auth: false }).then(setInfo).catch((e) => setFatal(e.message)); }, [qr]);
+  useEffect(() => { api(`/public/qr/${qr}`, { auth: false }).then((d) => setInfo(withDiscounts(d))).catch((e) => setFatal(e.message)); }, [qr]);
   const startSession = useCallback(async () => {
     if (!info) return;
     try {
@@ -91,11 +93,13 @@ function Guest() {
     catch (e) { if (e.status === 401) { localStorage.removeItem(`rnx_guest_${qr}`); setGuest(null); startSession(); } }
   }, [guest, call, qr, startSession]);
   const loadSeating = useCallback(() => api(`/public/qr/${qr}/seating`, { auth: false }).then(setSeating).catch(() => {}), [qr]);
+  // While the guest is waiting on a waiter (last 15 min), refresh faster so a waiter-placed order shows up quickly.
+  const waiting = Object.values(requested).some((ts) => Date.now() - ts < 15 * 60000);
   useEffect(() => {
     loadSession(); loadSeating();
-    const iv = setInterval(() => { if (document.visibilityState === "visible") { loadSession(); loadSeating(); } }, 10000);
+    const iv = setInterval(() => { if (document.visibilityState === "visible") { loadSession(); loadSeating(); } }, waiting ? 4000 : 10000);
     return () => clearInterval(iv);
-  }, [loadSession, loadSeating]);
+  }, [loadSession, loadSeating, waiting]);
 
   // Re-link a saved rewards card to this table session (unchanged). The join invitation is no longer
   // a timed popup: it is offered after the first order is sent (see the "sent" sheet).
@@ -167,17 +171,18 @@ function Guest() {
     try {
       const r = await call("/orders", { method: "POST", headers: { "Idempotency-Key": idem }, body: {
         note: orderNote || null, lines: cart.map(({ menu_item_id, variant_id, option_ids, qty, note }) => ({ menu_item_id, variant_id, option_ids, qty, note })) } });
+      ownOrder.current = r.order.id;
       setPlaced(r.order); setCart([]); setOrderNote(""); setIdem(newKey()); go("orders", { replace: true }); loadSession(); loadSeating();
     } catch (e) {
       toast(e.message, "err");
-      if (e.code === "ITEM_SOLD_OUT") api(`/public/qr/${qr}`, { auth: false }).then(setInfo);
+      if (e.code === "ITEM_SOLD_OUT") api(`/public/qr/${qr}`, { auth: false }).then((d) => setInfo(withDiscounts(d)));
     } finally { setBusy(false); }
   };
-  const MSG = { CALL_WAITER: "waiterOnWay", WATER: "waterOnWay", BILL_REQUEST: "billOnWay" };
-  const request = async (type) => {
+  const MSG = { CALL_WAITER: "waiterOnWay", TAKE_ORDER: "orderTakerOnWay", WATER: "waterOnWay", BILL_REQUEST: "billOnWay" };
+  const request = async (type, note = null) => {
     const msg = c(MSG[type]);
     try {
-      const r = await call("/requests", { method: "POST", body: { type } });
+      const r = await call("/requests", { method: "POST", body: { type, ...(note && { note }) } });
       setRequested((s) => ({ ...s, [type]: Date.now() }));
       toast(r.repeat_count > 1 ? c("reminded", { msg, n: r.repeat_count }) : msg);
       loadSession();
@@ -189,6 +194,22 @@ function Guest() {
     toast(r.created ? c("cardIssued", { card: r.card.card_number, n: r.card.balance }) : c("welcomeBack", { n: r.card.balance }));
     loadSession();
   };
+
+  // A waiter placed an order for this table from the POS → take the guest to Track order.
+  useEffect(() => {
+    const list = sess?.orders;
+    if (!list) return;
+    const ids = list.map((o) => String(o.id));
+    if (seenOrders.current === null) { seenOrders.current = new Set(ids); return; }
+    const fresh = list.filter((o) => !seenOrders.current.has(String(o.id)) && String(o.id) !== String(ownOrder.current));
+    ids.forEach((id) => seenOrders.current.add(id));
+    if (!fresh.length) return;
+    setRequested((r) => { const { TAKE_ORDER, CALL_WAITER, ...rest } = r; return rest; }); // request answered
+    setService(null);
+    toast(c("waiterSentOrder", { no: fresh[fresh.length - 1].public_no.slice(-4) }));
+    go("orders");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sess]);
 
   const root = { className: "gx2", "data-glass": glass, lang };
   if (fatal) return (
@@ -271,6 +292,13 @@ function Guest() {
           <Ico k="arrow" s={19} w={1.8} />
         </button>
       </div>
+
+      {canOrder && (screen === "menu" || screen === "orders") && !sheet && !service && (
+        <button type="button" className={`gx-fab ${showCartBar ? "is-lifted" : ""} ${waiting ? "is-waiting" : ""}`} data-testid="call-waiter"
+          onClick={() => setService("menu")} aria-label={c("fabLabel")}>
+          <Ico k="waiter" s={22} w={1.8} /><span>{c("fabLabel")}</span>
+        </button>
+      )}
 
       <nav className="gx-nav" aria-label="Guest">
         {NAV.map(([k, ic]) => (

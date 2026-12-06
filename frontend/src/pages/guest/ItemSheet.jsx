@@ -26,7 +26,7 @@ function GuestOptions({ m, st, setSt, lang, c, attempted }) {
               <input type="radio" name={`v-${m.id}`} checked={st.variantId === v.id} onChange={() => setSt({ ...st, variantId: v.id })} />
               <span className="gx-opt-mark r" aria-hidden="true" />
               <span className="gx-opt-label">{v.name}</span>
-              <span className="gx-opt-price">{tk(v.price_paisa)}</span>
+              <span className="gx-opt-price">{v.final_price_paisa != null && v.final_price_paisa < v.price_paisa && <s className="gx-was">{tk(v.price_paisa)}</s>}{tk(v.final_price_paisa ?? v.price_paisa)}</span>
             </label>
           ))}
         </fieldset>

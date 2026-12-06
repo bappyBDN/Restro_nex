@@ -17,6 +17,16 @@ const DEAL_BN = /(অফার|ছাড়|ছাড়|ডিল|ডিসক�
 export const isSetCat = (ct) => !!ct && (SET_RE.test(ct.name_en || "") || SET_BN.test(ct.name_bn || ""));
 export const isDealCat = (ct) => !!ct && !isSetCat(ct) && (DEAL_RE.test(ct.name_en || "") || DEAL_BN.test(ct.name_bn || ""));
 
+/** The API now sends real item discounts (owner/manager set them in Menu). Map a running discount onto the
+    fields the cards already understand: price_from_paisa = what the guest pays, compare_at_price_paisa = the
+    list price. The server charges the same discounted price when the order is placed. */
+export function withDiscounts(info) {
+  if (!info?.menu) return info;
+  const items = info.menu.items.map((m) => (m.discount && m.price_from_final_paisa < m.price_from_paisa
+    ? { ...m, compare_at_price_paisa: m.price_from_paisa, price_from_paisa: m.price_from_final_paisa } : m));
+  return { ...info, menu: { ...info.menu, items } };
+}
+
 export const wasPrice = (m) => (m.compare_at_price_paisa > m.price_from_paisa ? m.compare_at_price_paisa : 0);
 export const pctOff = (m) => { const w = wasPrice(m); return w ? Math.round((1 - m.price_from_paisa / w) * 100) : 0; };
 

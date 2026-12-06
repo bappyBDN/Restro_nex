@@ -117,6 +117,35 @@ export const ADMIN_EN = {
   settings_sub: "Changes to tax and charges apply to new bills only. Past invoices never change.",
   staff_sub: "Give each person a role. The server checks the role's permissions on every action — hiding a button is never the only protection.",
   area_name: "Area name", area_ph: "e.g. Rooftop", add_area: "Add area",
+  // owner overview
+  needs_approval: "Waiting for your approval", att_reservation: "Reservation", nothing_to_approve: "Nothing is waiting for your approval.",
+  approve: "Approve", reject: "Reject", reject_exp_q: "Reject the expense “{d}” ({a})?", exp_approved: "Expense approved", exp_rejected: "Expense rejected",
+  res_confirmed_t: "{n}: reservation confirmed", owner_sub: "How the business is doing today, and anything that needs your approval.",
+  today_business: "Today's business", revenue_today: "Revenue today", gross_profit: "Gross profit", net_of_vat: "Net of VAT",
+  food_cost_p: "Food cost {p}%", profit_today: "Profit today (estimate)", after_costs: "After food cost and {c} daily share of expenses",
+  no_access: "Not available for your role", paid_bills_n: "{n} paid bills", avg7: "7-day avg {v}",
+  os_done: "Completed", os_in_progress: "In progress", os_cancelled: "Cancelled", os_unbilled: "Not yet billed: {v}",
+  month_pl: "This month · profit & loss", food_cost: "Food cost", expenses: "Expenses", profit: "Profit", loss: "Loss",
+  payments_today: "Payments today", best_sellers_today: "Best sellers today",
+  // menu prices & discounts
+  change_price: "Change price", change_price_t: "Change price · {n}", price_hint: "Guests see the new price straight away. Orders already placed keep their price.",
+  now_label: "now", add_discount: "Add discount", edit_discount: "Discount", remove_discount: "Remove discount", discount_t: "Discount · {n}",
+  remove_disc_q: "Remove the discount on {n}? Guests will see the full price again.", disc_saved: "Discount saved for {n}", disc_removed: "Discount removed from {n}",
+  disc_type: "Discount type", disc_pct: "Percent off", disc_flat: "Taka off", disc_pct_l: "Percent off (1–90)", disc_flat_l: "Amount off each (৳)",
+  disc_start: "Starts", disc_start_h: "Leave empty to start now", disc_end: "Ends", disc_end_h: "Leave empty to keep it running",
+  disc_need_value: "Enter the discount", disc_pct_range: "Use a percentage between 1 and 90", disc_flat_range: "Must be less than the lowest price ({p})",
+  disc_dates: "The end must be after the start", disc_preview: "Guests will pay", disc_note: "Applies to the dish price. Add-ons keep their full price.",
+  off_n: "{v} off", disc_scheduled: "Discount scheduled", now_price: "Now {p}", until_d: "until {d}", choose_dishes: "Choose dishes…", n_picked: "{n} dishes chosen",
+  // guest requests & alerts
+  tk_TAKE_ORDER: "Take order at table", td_TAKE_ORDER: "Order taken", alert_new: "New request: {what}", open_tasks_n: "{n} service tasks waiting for a response",
+  guest_says: "Guest says:", open_pos_for: "Open POS · {t}", sound_on: "Sound on", sound_off: "Sound off",
+  // lowest sellers
+  least_sellers: "Lowest-selling dishes", least_hint: "Dishes on the menu with the fewest sales in this period, including ones that sold none",
+  least_sellers_7d: "Lowest sellers · last 7 days", not_sold_7d: "Not sold in 7 days",
+  // sidebar toggle + kitchen board
+  collapse_nav: "Collapse menu", expand_nav: "Expand menu",
+  kds_late: "Late", kds_all_day: "To cook now", kds_waiting: "Time since the order came in",
+  kds_hint_new: "Tap Start when you begin", kds_hint_preparing: "Mark dishes ready as they finish", kds_hint_ready: "Waiting for pickup",
 };
 
 export const ADMIN_BN = {
@@ -221,4 +250,33 @@ export const ADMIN_BN = {
   settings_sub: "কর ও চার্জের পরিবর্তন শুধু নতুন বিলে লাগবে। আগের ইনভয়েস কখনো বদলায় না।",
   staff_sub: "প্রত্যেককে একটি রোল দিন। প্রতিটি কাজে সার্ভার রোলের অনুমতি যাচাই করে — শুধু বাটন লুকানোই একমাত্র সুরক্ষা নয়।",
   area_name: "এলাকার নাম", area_ph: "যেমন ছাদ", add_area: "এলাকা যোগ করুন",
+  // owner overview
+  needs_approval: "আপনার অনুমোদনের অপেক্ষায়", att_reservation: "রিজার্ভেশন", nothing_to_approve: "অনুমোদনের জন্য কিছু অপেক্ষায় নেই।",
+  approve: "অনুমোদন", reject: "বাতিল", reject_exp_q: "খরচ “{d}” ({a}) বাতিল করবেন?", exp_approved: "খরচ অনুমোদিত", exp_rejected: "খরচ বাতিল হয়েছে",
+  res_confirmed_t: "{n}: রিজার্ভেশন নিশ্চিত", owner_sub: "আজ ব্যবসা কেমন চলছে, আর কী কী আপনার অনুমোদনের অপেক্ষায়।",
+  today_business: "আজকের ব্যবসা", revenue_today: "আজকের আয়", gross_profit: "মোট মুনাফা", net_of_vat: "ভ্যাট বাদে",
+  food_cost_p: "খাবারের খরচ {p}%", profit_today: "আজকের মুনাফা (আনুমানিক)", after_costs: "খাবারের খরচ ও দৈনিক {c} খরচ বাদে",
+  no_access: "আপনার ভূমিকায় দেখা যাবে না", paid_bills_n: "{n}টি পরিশোধিত বিল", avg7: "৭ দিনের গড় {v}",
+  os_done: "সম্পন্ন", os_in_progress: "চলছে", os_cancelled: "বাতিল", os_unbilled: "এখনো বিল হয়নি: {v}",
+  month_pl: "এই মাস · লাভ-ক্ষতি", food_cost: "খাবারের খরচ", expenses: "খরচ", profit: "লাভ", loss: "ক্ষতি",
+  payments_today: "আজকের পেমেন্ট", best_sellers_today: "আজকের সেরা বিক্রি",
+  // menu prices & discounts
+  change_price: "দাম বদলান", change_price_t: "দাম বদলান · {n}", price_hint: "অতিথিরা সাথে সাথে নতুন দাম দেখবেন। আগে দেওয়া অর্ডারের দাম বদলাবে না।",
+  now_label: "এখন", add_discount: "ছাড় দিন", edit_discount: "ছাড়", remove_discount: "ছাড় তুলে দিন", discount_t: "ছাড় · {n}",
+  remove_disc_q: "{n} এর ছাড় তুলে দেবেন? অতিথিরা আবার পুরো দাম দেখবেন।", disc_saved: "{n} এর ছাড় সংরক্ষিত", disc_removed: "{n} থেকে ছাড় তুলে দেওয়া হয়েছে",
+  disc_type: "ছাড়ের ধরন", disc_pct: "শতাংশ ছাড়", disc_flat: "টাকা ছাড়", disc_pct_l: "শতাংশ ছাড় (১–৯০)", disc_flat_l: "প্রতিটিতে ছাড় (৳)",
+  disc_start: "শুরু", disc_start_h: "খালি রাখলে এখনই শুরু", disc_end: "শেষ", disc_end_h: "খালি রাখলে চলতে থাকবে",
+  disc_need_value: "ছাড়ের পরিমাণ লিখুন", disc_pct_range: "১ থেকে ৯০ এর মধ্যে শতাংশ দিন", disc_flat_range: "সবচেয়ে কম দামের ({p}) চেয়ে কম হতে হবে",
+  disc_dates: "শেষের সময় শুরুর পরে হতে হবে", disc_preview: "অতিথিরা দেবেন", disc_note: "ছাড় খাবারের দামে প্রযোজ্য। অ্যাড-অনের দাম পুরো থাকবে।",
+  off_n: "{v} ছাড়", disc_scheduled: "ছাড় নির্ধারিত", now_price: "এখন {p}", until_d: "{d} পর্যন্ত", choose_dishes: "খাবার বেছে নিন…", n_picked: "{n}টি খাবার বাছাই",
+  // guest requests & alerts
+  tk_TAKE_ORDER: "টেবিলে অর্ডার নিন", td_TAKE_ORDER: "অর্ডার নেওয়া হয়েছে", alert_new: "নতুন অনুরোধ: {what}", open_tasks_n: "{n}টি সার্ভিস টাস্ক সাড়ার অপেক্ষায়",
+  guest_says: "অতিথি বলেছেন:", open_pos_for: "পিওএস খুলুন · {t}", sound_on: "শব্দ চালু", sound_off: "শব্দ বন্ধ",
+  // lowest sellers
+  least_sellers: "সবচেয়ে কম বিক্রি হওয়া খাবার", least_hint: "এই সময়ে মেনুর যে খাবারগুলো সবচেয়ে কম বিক্রি হয়েছে, একেবারে বিক্রি না হওয়াগুলোসহ",
+  least_sellers_7d: "সবচেয়ে কম বিক্রি · গত ৭ দিন", not_sold_7d: "৭ দিনে বিক্রি হয়নি",
+  // sidebar toggle + kitchen board
+  collapse_nav: "মেনু ছোট করুন", expand_nav: "মেনু বড় করুন",
+  kds_late: "দেরি", kds_all_day: "এখন রান্না বাকি", kds_waiting: "অর্ডার আসার পর থেকে সময়",
+  kds_hint_new: "শুরু করলে \"রান্না শুরু\" চাপুন", kds_hint_preparing: "খাবার তৈরি হলে প্রস্তুত চিহ্ন দিন", kds_hint_ready: "নিয়ে যাওয়ার অপেক্ষায়",
 };

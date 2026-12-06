@@ -11,7 +11,8 @@ export function initialSel(m) {
 
 export function unitPrice(m, st) {
   const v = m.variants.find((x) => x.id === st.variantId);
-  let p = v ? v.price_paisa : m.base_price_paisa;
+  // final_* = price after a running item discount (server-calculated); falls back to the list price
+  let p = v ? (v.final_price_paisa ?? v.price_paisa) : (m.final_price_paisa ?? m.base_price_paisa);
   m.groups.forEach((g) => g.options.forEach((o) => { if ((st.sel[g.id] || []).includes(o.id)) p += o.price_delta_paisa; }));
   return p;
 }
@@ -52,7 +53,7 @@ export function OptionsBody({ m, st, setSt, lang = "en", t = (k) => k }) {
           <div className="gh"><b style={{ fontSize: 15 }}>{lang === "bn" ? "সাইজ" : "Size"}</b><span className="small muted">Choose 1</span><span style={{ flex: 1 }} /><span className="req ok">✓</span></div>
           {m.variants.map((v) => (
             <button key={v.id} className={`cz-o ${st.variantId === v.id ? "on" : ""}`} onClick={() => setSt({ ...st, variantId: v.id })}>
-              <span className="bx r">{st.variantId === v.id ? "✓" : ""}</span><span>{v.name}</span><span className="pr num">{tk(v.price_paisa)}</span>
+              <span className="bx r">{st.variantId === v.id ? "✓" : ""}</span><span>{v.name}</span><span className="pr num">{v.final_price_paisa != null && v.final_price_paisa < v.price_paisa && <s className="was">{tk(v.price_paisa)}</s>}{tk(v.final_price_paisa ?? v.price_paisa)}</span>
             </button>
           ))}
         </div>

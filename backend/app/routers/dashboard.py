@@ -76,6 +76,18 @@ def top_items(db: Session, actor: Actor, s, e, limit=8) -> list[dict]:
             for r in rows]
 
 
+def least_items(db: Session, actor: Actor, s, e, limit=5) -> list[dict]:
+    """Slowest sellers among dishes currently on the menu, including ones that sold nothing in the period."""
+    sold = {r[0]: (int(r[1]), int(r[2])) for r in db.execute(
+        select(InvoiceLine.menu_item_id, func.sum(InvoiceLine.qty), func.sum(InvoiceLine.line_total_paisa))
+        .join(Invoice, Invoice.id == InvoiceLine.invoice_id).where(*_base(actor, s, e))
+        .group_by(InvoiceLine.menu_item_id)).all()}
+    live = db.scalars(select(MenuItem).where(MenuItem.tenant_id == actor.tenant_id, MenuItem.is_archived.is_(False))).all()
+    rows = sorted(live, key=lambda m: (sold.get(m.id, (0, 0))[0], sold.get(m.id, (0, 0))[1], m.name_en.lower()))[:limit]
+    return [{"menu_item_id": m.id, "name": m.name_en, "name_bn": m.name_bn, "image_url": m.image_url, "is_available": m.is_available,
+             "qty": sold.get(m.id, (0, 0))[0], "revenue_paisa": sold.get(m.id, (0, 0))[1]} for m in rows]
+
+
 def by_category(db: Session, actor: Actor, s, e) -> list[dict]:
     rows = db.execute(select(MenuCategory.name_en, func.sum(InvoiceLine.qty), func.sum(InvoiceLine.line_total_paisa))
                       .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
@@ -185,6 +197,7 @@ def overview(actor: Actor = Depends(require("dashboard.view")), db: Session = De
         "hourly": hourly(db, actor, s, e),
         "payments": payment_mix(db, actor, s, e),
         "top_items": top_items(db, actor, s, e, 5),
+        "bottom_items_7d": least_items(db, actor, w7s, e, 5),  # last 7 days incl. today: today alone is too short to judge
     }
 
 
@@ -246,6 +259,7 @@ def sales(period: str = Query("30d"), start: str | None = None, end: str | None 
         "daily": series, "hourly": hourly(db, actor, s, e), "weekday": wk, "payments": payment_mix(db, actor, s, e),
         "categories": by_category(db, actor, s, e), "channels": by_channel(db, actor, s, e),
         "top_items": top_items(db, actor, s, e, 10),
+        "bottom_items": least_items(db, actor, s, e, 10),
     }
 
 

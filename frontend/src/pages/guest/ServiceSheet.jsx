@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Ico } from "./icons";
 import { useNow } from "../../components/ui";
 
-const ROWS = [["CALL_WAITER", "waiter", "callWaiter", "callWaiterSub"], ["WATER", "water", "water", "waterSub"], ["BILL_REQUEST", "bill", "requestBill", "requestBillSub"]];
+const ROWS = [["TAKE_ORDER", "menu", "takeOrder", "takeOrderSub"], ["CALL_WAITER", "waiter", "callWaiter", "callWaiterSub"],
+  ["WATER", "water", "water", "waterSub"], ["BILL_REQUEST", "bill", "requestBill", "requestBillSub"]];
 
 export function agoText(ts, now, c) {
   const m = Math.floor((now - ts) / 60000);
@@ -13,11 +14,12 @@ export function agoText(ts, now, c) {
 export default function ServiceBody({ c, table, requested, onRequest, confirmBill = false, onDone }) {
   const [confirm, setConfirm] = useState(confirmBill);
   const [busy, setBusy] = useState(null);
+  const [note, setNote] = useState("");
   const now = useNow(15000);
   useEffect(() => { setConfirm(confirmBill); }, [confirmBill]);
   const go = async (type) => {
     setBusy(type);
-    try { await onRequest(type); onDone?.(); } finally { setBusy(null); setConfirm(false); }
+    try { await onRequest(type, note.trim() || null); setNote(""); onDone?.(); } finally { setBusy(null); setConfirm(false); }
   };
   if (confirm) {
     return (
@@ -36,6 +38,10 @@ export default function ServiceBody({ c, table, requested, onRequest, confirmBil
     <div className="gx-svc">
       <h2 className="gx-svc-h">{c("serviceTitle")}</h2>
       <p className="gx-svc-sub">{c("serviceSub")}</p>
+      <label className="gx-svc-note">
+        <span>{c("waiterMsg")}</span>
+        <textarea rows={2} maxLength={160} value={note} placeholder={c("waiterMsgPh")} onChange={(e) => setNote(e.target.value)} />
+      </label>
       <ul className="gx-svc-list">
         {ROWS.map(([type, ic, title, sub]) => {
           const at = requested[type];

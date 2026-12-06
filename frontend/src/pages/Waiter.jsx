@@ -4,8 +4,9 @@ import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useLang } from "../lib/i18n";
 import { hhmm, mmss, tk0 } from "../lib/format";
-import { Badge, Disclosure, ErrorBox, Modal, PageHead, PageSkeleton, Status, useData, useNow, useToast } from "../components/ui";
+import { Badge, Disclosure, ErrorBox, Icon, Modal, PageHead, PageSkeleton, Status, useData, useNow, useToast } from "../components/ui";
 import PayModal from "../components/PayModal";
+import { chime, SOUND_KEY, soundOn } from "../components/TaskAlerts";
 
 const ACK = ["ASSIGNED", "REASSIGNED", "OPEN", "ESCALATED"];
 
@@ -21,6 +22,8 @@ export default function Waiter() {
   const [pay, setPay] = useState(null);
   const [reassign, setReassign] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [sound, setSound] = useState(soundOn());
+  const toggleSound = () => { const v = !sound; setSound(v); localStorage.setItem(SOUND_KEY, v ? "1" : "0"); if (v) chime(); };
 
   const act = async (path, msg, body, id) => {
     setBusy(id || path);
@@ -43,13 +46,14 @@ export default function Waiter() {
           <div className={`task-timer timer ${left < 15000 ? "late" : left < 30000 ? "warn" : ""}`} role="timer">{left > 0 ? t("to_respond", { t: mmss(left) }) : t("overdue")}</div>
         )}
         {x.items.length > 0 && <div className="task-items">{x.items.map((i) => `${i.qty}× ${i.name}`).join(" · ")} <span className="muted">({x.order_no?.slice(-4)})</span></div>}
-        {x.note && <div className="task-note">{x.note}</div>}
+        {x.note && <div className="task-note"><span className="muted">{t("guest_says")}</span> “{x.note}”</div>}
         <div className="small muted task-meta">{x.assignee ? `→ ${x.assignee}` : t("unassigned")} · {hhmm(x.created_at)}</div>
         {x.history.length > 2 && <div className="small muted" style={{ marginBottom: 8 }}>{x.history.slice(-3).map((h) => `${hhmm(h.at)} ${h.type.toLowerCase()}${h.who ? " → " + h.who : ""}`).join(" · ")}</div>}
         <div className="row task-act">
           {needsAck
             ? <button type="button" className="btn pri lg" disabled={busy === x.id} onClick={() => act(`/tasks/${x.id}/ack`, t("acknowledge"), undefined, x.id)}>{t("acknowledge")}</button>
             : <button type="button" className="btn okb lg" disabled={busy === x.id} onClick={() => act(`/tasks/${x.id}/complete`, label(x.type), undefined, x.id)}>{t(`td_${x.type}`) !== `td_${x.type}` ? t(`td_${x.type}`) : "Done"}</button>}
+          {x.type === "TAKE_ORDER" && x.table_id && can("pos.use") && <button type="button" className="btn lg" onClick={() => nav(`/app/pos?table=${x.table_id}`)}>{t("open_pos_for", { t: x.table })}</button>}
           {can("tasks.manage") && <button type="button" className="btn ghost" onClick={() => setReassign(x)}>{t("reassign")}</button>}
         </div>
       </li>
@@ -60,6 +64,7 @@ export default function Waiter() {
     <>
       <PageHead title={t("waiter")} sub={t("tasks_sub", { s: me.branch.task_ack_seconds || 60 })}>
         <span className="small muted">{t("refreshing_every", { s: 5 })}</span>
+        <button type="button" className="btn ghost" aria-pressed={sound} onClick={toggleSound}><Icon k="bell" s={16} />{sound ? t("sound_on") : t("sound_off")}</button>
       </PageHead>
       <div className="waiter-grid">
         <section className="card" aria-labelledby="tasks-h">

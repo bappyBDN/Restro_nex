@@ -98,6 +98,20 @@ export default function Sales() {
               {!d.top_items.length && <tr><td colSpan={5}><div className="empty">No sales in this period.</div></td></tr>}
             </tbody></table></div>
         </div>
+
+        {d.bottom_items && (
+          <div className="card section">
+            <div className="hd"><h3>{t("least_sellers")}</h3><div className="sp" /><span className="small muted">{t("least_hint")}</span></div>
+            <div className="table-wrap"><table className="t">
+              <thead><tr><th style={{ width: 40 }}>#</th><th>Dish</th><th className="r">Sold</th><th className="r">Revenue</th></tr></thead>
+              <tbody>{d.bottom_items.map((x, i) => (
+                <tr key={x.menu_item_id}><td className="muted num">{i + 1}</td>
+                  <td><div className="row" style={{ gap: 10 }}><Thumb src={x.image_url} w={160} className="r" style={{ width: 32, height: 32 }} /><span style={{ fontWeight: 500 }}>{x.name}</span>
+                    {!x.is_available && <span className="badge b-da">{t("sold_out")}</span>}</div></td>
+                  <td className={`r num ${x.qty === 0 ? "down" : ""}`}>{x.qty.toLocaleString("en-IN")}</td><td className="r num">{tk0(x.revenue_paisa)}</td></tr>))}
+              </tbody></table></div>
+          </div>
+        )}
       </>}
       {z && <ZReport z={z} onClose={() => setZ(null)} />}
     </>

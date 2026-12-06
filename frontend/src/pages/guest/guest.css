@@ -625,3 +625,23 @@ textarea.gx-input, .gx-opt-note textarea { resize: vertical; min-height: 72px; }
 
 /* touch drags start on the handle / hero only; the content keeps native scrolling */
 .gx-sheet [data-grab] { touch-action: none; }
+
+/* ---------------- Floating "Call waiter" button ---------------- */
+.gx-fab { position: fixed; z-index: 38; right: max(16px, calc((100vw - var(--col)) / 2 + 16px));
+  bottom: calc(var(--nav-h) + var(--safe-b) + 14px); display: inline-flex; align-items: center; gap: 8px; height: 50px; padding: 0 18px 0 14px;
+  border-radius: 25px; background: var(--forest); color: #fff; font-size: 14.5px; font-weight: 700; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.18); transition: transform 260ms var(--ease-out), bottom 260ms var(--ease-out); }
+.gx-fab.is-lifted { bottom: calc(var(--nav-h) + var(--safe-b) + 80px); } /* sits above the cart bar */
+.gx-fab:active { transform: scale(0.96); transition-duration: 120ms; }
+.gx-fab.is-waiting::after { content: ""; position: absolute; top: 6px; right: 8px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--forest); }
+@media (max-width: 360px) { .gx-fab span { display: none; } .gx-fab { width: 52px; padding: 0; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .gx-fab { transition: none; } }
+
+/* message for the waiter, inside the service sheet */
+.gx-svc-note { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.gx-svc-note textarea { width: 100%; min-height: 60px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px;
+  background: #fff; color: var(--ink); font: inherit; font-weight: 400; font-size: 16px; }
+.gx-svc-note textarea:focus { outline: 2px solid var(--ember); outline-offset: 1px; border-color: transparent; }
+/* leave room so the last cards can scroll clear of the floating button */
+.gx2-app { padding-bottom: calc(var(--nav-h) + var(--safe-b) + 96px); }
+.gx2-app.has-bar { padding-bottom: calc(var(--nav-h) + var(--safe-b) + 164px); }

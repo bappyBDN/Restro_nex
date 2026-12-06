@@ -15,6 +15,8 @@ from app.models import (
 )
 from app.services import images as image_svc, mailer, tasks
 from app.services.inventory import recipe_costs
+from app.services.pricing import discount_active, discounted
+from datetime import datetime
 
 router = APIRouter(prefix="/menu", tags=["menu"])
 
@@ -55,13 +57,17 @@ def serialize_menu(db: Session, tenant_id: uuid.UUID, *, public: bool = False, i
     def item_view(m: MenuItem) -> dict:
         vs = variants.get(m.id, [])
         price_from = min([v.price_paisa for v in vs] or [m.base_price_paisa])
+        on = discount_active(m)
         d = {
             "id": m.id, "category_id": m.category_id, "name_en": m.name_en, "name_bn": m.name_bn,
             "description_en": m.description_en, "description_bn": m.description_bn, "emoji": m.emoji,
             "image_url": m.image_url, "image_credit": credits.get(m.image_id), "allergens": m.allergens, "base_price_paisa": m.base_price_paisa,
             "price_from_paisa": price_from, "is_available": m.is_available, "prep_minutes": m.prep_minutes,
             "tags": [tag_by_id[t].key for t in item_tags.get(m.id, []) if t in tag_by_id],
-            "variants": [{"id": v.id, "name": v.name, "price_paisa": v.price_paisa} for v in vs],
+            "variants": [{"id": v.id, "name": v.name, "price_paisa": v.price_paisa, "final_price_paisa": discounted(v.price_paisa, m)} for v in vs],
+            # what the guest pays now (equals the list price when no discount is running)
+            "final_price_paisa": discounted(m.base_price_paisa, m), "price_from_final_paisa": discounted(price_from, m),
+            "discount": ({"kind": m.discount_kind, "value": m.discount_value, "ends_at": m.discount_ends_at} if on else None),
             "groups": [{"id": g.id, "name_en": g.name_en, "name_bn": g.name_bn, "selection": g.selection,
                         "is_required": g.is_required, "max_select": g.max_select,
                         "options": [{"id": o.id, "name": o.name, "price_delta_paisa": o.price_delta_paisa}
@@ -69,6 +75,8 @@ def serialize_menu(db: Session, tenant_id: uuid.UUID, *, public: bool = False, i
         }
         if not public:
             st = stations.get(m.station_id)
+            d["discount_setting"] = ({"kind": m.discount_kind, "value": m.discount_value, "starts_at": m.discount_starts_at,
+                                      "ends_at": m.discount_ends_at, "active": on} if m.discount_kind else None)
             d.update({"station_id": m.station_id, "station_name": st.name if st else None, "sku": m.sku,
                       "sort": m.sort, "is_archived": m.is_archived, "cost_paisa": costs.get(m.id, 0)})
         return d
@@ -288,6 +296,61 @@ def update_item(item_id: str, body: ItemIn, actor: Actor = Depends(require("menu
     return {"ok": True, "menu_version": ver}
 
 
+class DiscountIn(BaseModel):
+    kind: str  # PERCENT | FLAT
+    value: int = Field(gt=0)  # percent (1–90) or paisa off per unit
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+
+
+DISCOUNT_ROLES = ("owner", "manager")
+
+
+def _discount_actor(actor: Actor) -> None:
+    if actor.role.key not in DISCOUNT_ROLES:
+        raise ApiError(403, "PERMISSION_DENIED", "Only an owner or manager can set item discounts")
+
+
+@router.put("/items/{item_id}/discount")
+def set_discount(item_id: str, body: DiscountIn, actor: Actor = Depends(require("menu.price")), db: Session = Depends(get_db)):
+    """Put a running or scheduled discount on one dish. Orders already placed keep the price they were placed at."""
+    _discount_actor(actor)
+    m = get_owned(db, MenuItem, item_id, actor.tenant_id, "Menu item")
+    kind = body.kind.upper()
+    if kind not in ("PERCENT", "FLAT"):
+        raise ApiError(400, "VALIDATION_FAILED", "Discount must be a percentage or a fixed amount")
+    if kind == "PERCENT" and not 1 <= body.value <= 90:
+        raise ApiError(400, "VALIDATION_FAILED", "A percentage discount must be between 1% and 90%")
+    vs = db.scalars(select(ItemVariant.price_paisa).where(ItemVariant.item_id == m.id, ItemVariant.is_active.is_(True))).all()
+    lowest = min(list(vs) or [m.base_price_paisa])
+    if kind == "FLAT" and body.value >= lowest:
+        raise ApiError(400, "VALIDATION_FAILED", f"The amount off must be less than the lowest price ({taka(lowest)})")
+    for d in (body.starts_at, body.ends_at):
+        if d is not None and d.tzinfo is None:
+            raise ApiError(400, "VALIDATION_FAILED", "Dates must include a time zone")
+    if body.starts_at and body.ends_at and body.ends_at <= body.starts_at:
+        raise ApiError(400, "VALIDATION_FAILED", "The end must be after the start")
+    m.discount_kind, m.discount_value, m.discount_starts_at, m.discount_ends_at = kind, body.value, body.starts_at, body.ends_at
+    ver = bump_menu(db, actor)
+    what = f"{body.value}%" if kind == "PERCENT" else taka(body.value)
+    audit(db, actor.tenant_id, actor.user, "menu.discount", f"{m.name_en}: {what} off", "menu_item", m.id)
+    db.commit()
+    return {"ok": True, "menu_version": ver}
+
+
+@router.delete("/items/{item_id}/discount")
+def clear_discount(item_id: str, actor: Actor = Depends(require("menu.price")), db: Session = Depends(get_db)):
+    _discount_actor(actor)
+    m = get_owned(db, MenuItem, item_id, actor.tenant_id, "Menu item")
+    if not m.discount_kind:
+        return {"ok": True, "unchanged": True}
+    m.discount_kind = m.discount_value = m.discount_starts_at = m.discount_ends_at = None
+    ver = bump_menu(db, actor)
+    audit(db, actor.tenant_id, actor.user, "menu.discount", f"{m.name_en}: discount removed", "menu_item", m.id)
+    db.commit()
+    return {"ok": True, "menu_version": ver}
+
+
 class PriceIn(BaseModel):
     price_paisa: int = Field(gt=0, le=10_000_000_00)
     variant_id: str | None = None
@@ -321,6 +384,7 @@ def quick_price(item_id: str, body: PriceIn, actor: Actor = Depends(require("men
 
 class BulkPriceIn(BaseModel):
     category_id: str | None = None
+    item_ids: list[str] | None = Field(default=None, max_length=500)  # pick individual dishes (overrides category)
     mode: str = "percent"  # percent | flat
     value: float
     round_to: int = Field(default=5, ge=1, le=100)  # round new prices to nearest ৳N
@@ -331,7 +395,13 @@ class BulkPriceIn(BaseModel):
 def bulk_price(body: BulkPriceIn, actor: Actor = Depends(require("menu.price")), db: Session = Depends(get_db)):
     """Raise or cut prices for a whole category (or the whole menu) — preview first, then apply."""
     q = select(MenuItem).where(MenuItem.tenant_id == actor.tenant_id, MenuItem.is_archived.is_(False))
-    if body.category_id:
+    if body.item_ids is not None:
+        try:
+            ids = [uuid.UUID(x) for x in body.item_ids]
+        except ValueError:
+            raise ApiError(400, "VALIDATION_FAILED", "Invalid dish")
+        q = q.where(MenuItem.id.in_(ids or [uuid.uuid4()]))
+    elif body.category_id:
         q = q.where(MenuItem.category_id == uuid.UUID(body.category_id))
     items = db.scalars(q.order_by(MenuItem.name_en)).all()
     step = body.round_to * 100

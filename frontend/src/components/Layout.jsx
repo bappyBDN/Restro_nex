@@ -2,7 +2,8 @@ import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useSta
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useLang } from "../lib/i18n";
-import { Icon, PageSkeleton, useNow } from "./ui";
+import { Icon, PageSkeleton, useNow, useToast } from "./ui";
+import { chime, soundOn, useTaskAlerts } from "./TaskAlerts";
 
 /* Navigation. `k` is the route key used by App.jsx (/app/<k>) and `p` the permissions that unlock it —
    both are unchanged from the original; only grouping, order and labels are presentation. */
@@ -31,16 +32,29 @@ export const NAV = [
 export const HOME = { dashboard: "/app/dashboard", pos: "/app/pos", waiter: "/app/waiter", kitchen: "/app/kitchen",
   floor: "/app/floor", inventory: "/app/inventory", finance: "/app/finance" };
 
-export function visibleNav(canAny) {
-  const items = NAV.filter((n) => !n.hidden && (n.g || canAny(...n.p)));
+// Owners: Overview on its own at the top, then Business, then the day-to-day sections.
+const OWNER_ORDER = ["g_home", "g_business", "g_work", "g_manage", "g_admin"];
+function navFor(roleKey) {
+  if (roleKey !== "owner") return NAV;
+  const sec = {};
+  let cur;
+  NAV.forEach((n) => { if (n.g) { cur = n.g; sec[cur] = []; } else sec[cur].push(n); });
+  sec.g_home = sec.g_work.filter((n) => n.k === "dashboard");
+  sec.g_work = sec.g_work.filter((n) => n.k !== "dashboard");
+  return OWNER_ORDER.flatMap((g) => [{ g }, ...sec[g]]);
+}
+
+export function visibleNav(canAny, roleKey) {
+  const items = navFor(roleKey).filter((n) => !n.hidden && (n.g || canAny(...n.p)));
   return items.filter((n, i) => !n.g || (items[i + 1] && !items[i + 1].g));
 }
 
 // Bottom bar on phones: the user's start page first, then the most-used workspace pages they can open.
 const BAR_ORDER = ["waiter", "floor", "pos", "orders", "kitchen", "dashboard", "inventory", "finance", "menu", "sales", "customers"];
-function barItems(items, homeKey) {
+const OWNER_BAR = ["sales", "finance", "orders", "floor"];
+function barItems(items, homeKey, roleKey) {
   const keys = items.filter((n) => !n.g).map((n) => n.k);
-  const order = [homeKey, ...BAR_ORDER].filter((k, i, a) => k && keys.includes(k) && a.indexOf(k) === i);
+  const order = [homeKey, ...(roleKey === "owner" ? OWNER_BAR : []), ...BAR_ORDER].filter((k, i, a) => k && keys.includes(k) && a.indexOf(k) === i);
   return order.slice(0, 4).map((k) => items.find((n) => n.k === k));
 }
 
@@ -72,7 +86,7 @@ export default function Layout() {
   const [online, setOnline] = useState(navigator.onLine);
   const [focusPref, setFocusPref] = useState(() => {
     const v = localStorage.getItem(FOCUS_KEY);
-    return v === null ? me.role.home === "kitchen" : v === "1";
+    return v === "1"; // full-screen kitchen is opt-in (Focus mode button); everyone starts with the sidebar
   });
   const mobile = useMedia("(max-width: 760px)");
   const now = useNow(30000);
@@ -81,12 +95,19 @@ export default function Layout() {
   const menuButton = useRef(null);
   const sidebar = useRef(null);
 
-  const items = visibleNav(canAny);
+  const items = visibleNav(canAny, me.role.key);
+  const toast = useToast();
+  // Guest requests reach whoever handles tasks: toast + tone. Owners only see the count on the bell.
+  const taskUser = canAny("tasks.use");
+  const openTasks = useTaskAlerts({ enabled: taskUser, notify: me.role.key !== "owner", onNew: (fresh) => {
+    fresh.forEach((x) => toast(`${t("alert_new", { what: t(`tk_${x.type}`) })}${x.table ? ` · ${t("table_n", { t: x.table })}` : ""}${x.note ? ` — “${x.note}”` : ""}`, "warn"));
+    if (soundOn()) chime();
+  } });
   const links = items.filter((n) => !n.g);
   const flat = links.length <= 6; // small roles: one simple list, no group headings
   const current = NAV.find((n) => n.to === location.pathname);
   const focus = focusPref && location.pathname === "/app/kitchen";
-  const bar = barItems(items, me.role.home);
+  const bar = barItems(items, me.role.home, me.role.key);
   const barHasCurrent = bar.some((n) => n.to === location.pathname);
 
   useEffect(() => { localStorage.setItem(NAV_KEY, JSON.stringify({ collapsed, open: openGroups })); }, [collapsed, openGroups]);
@@ -121,7 +142,8 @@ export default function Layout() {
   // group sections: [{g, items:[...]}]
   const groups = [];
   items.forEach((n) => { if (n.g) groups.push({ g: n.g, items: [] }); else groups[groups.length - 1]?.items.push(n); });
-  const isOpen = (grp) => grp.g === "g_work" || collapsed || grp.items.some((n) => n.to === location.pathname) || openGroups[grp.g] !== false;
+  const fixedGroup = groups[0]?.g; // the first section is always open
+  const isOpen = (grp) => grp.g === fixedGroup || collapsed || grp.items.some((n) => n.to === location.pathname) || openGroups[grp.g] !== false;
 
   const link = (n) => (
     <NavLink key={n.to} to={n.to} title={collapsed ? t(n.k) : undefined} className={({ isActive }) => (isActive ? "on" : "")}>
@@ -131,7 +153,7 @@ export default function Layout() {
 
   return (
     <ShellCtx.Provider value={{ focus, setFocus, focusPref }}>
-    <div className={`app ${collapsed ? "collapsed" : ""} ${mnav ? "mnav" : ""} ${focus ? "focus" : ""} ${mobile && !focus ? "has-bar" : ""}`}>
+    <div className={`app wood ${collapsed ? "collapsed" : ""} ${mnav ? "mnav" : ""} ${focus ? "focus" : ""} ${mobile && !focus ? "has-bar" : ""}`}>
       {mnav && <button className="nav-backdrop" aria-label={t("close_nav")} onClick={() => { setMnav(false); menuButton.current?.focus(); }} />}
       <aside ref={sidebar} id="primary-navigation" className="side" aria-label="Restaurant workspace" onClick={(e) => e.target.closest("a") && setMnav(false)}>
         <div className="brand"><div className="logo">R</div><div><b>RestoNex</b><small>{me.branch.name}</small></div></div>
@@ -139,19 +161,25 @@ export default function Layout() {
         <nav className="nav" aria-label={t("main_nav")}>
           {flat ? links.map(link) : groups.map((grp) => {
             const open = isOpen(grp);
-            const collapsible = grp.g !== "g_work" && !collapsed;
+            const collapsible = grp.g !== fixedGroup && !collapsed;
             return (
               <div key={grp.g} className={`nav-grp ${open ? "open" : ""}`}>
                 {collapsible
                   ? <button type="button" className="grp" aria-expanded={open} onClick={() => setOpenGroups({ ...openGroups, [grp.g]: !open })}>
                       <span>{t(grp.g)}</span><Icon k="chev" s={14} />
                     </button>
-                  : <div className="grp">{t(grp.g)}</div>}
+                  : grp.g === "g_home" ? null : <div className="grp">{t(grp.g)}</div>}
                 {open && <div className="nav-items">{grp.items.map(link)}</div>}
               </div>
             );
           })}
         </nav>
+        {!mobile && (
+          <button type="button" className="side-toggle" aria-controls="primary-navigation" aria-expanded={!collapsed}
+            aria-label={collapsed ? t("expand_nav") : t("collapse_nav")} title={collapsed ? t("expand_nav") : undefined} onClick={() => setCollapsed(!collapsed)}>
+            <Icon k="panel" s={18} /><span>{t("collapse_nav")}</span><Icon k="chev" s={14} />
+          </button>
+        )}
         <div className="side-foot">
           <div className="avatar" aria-hidden="true">{initials}</div>
           <div className="who">
@@ -163,12 +191,18 @@ export default function Layout() {
       </aside>
       <div className="main">
         <header className="top">
-          <button ref={menuButton} className="burger" aria-label={t("toggle_nav")} aria-controls="primary-navigation" aria-expanded={mobile ? mnav : !collapsed}
-            onClick={() => (mobile ? setMnav(!mnav) : setCollapsed(!collapsed))}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-          </button>
+          {mobile && (
+            <button ref={menuButton} className="burger" aria-label={t("toggle_nav")} aria-controls="primary-navigation" aria-expanded={mnav} onClick={() => setMnav(!mnav)}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            </button>
+          )}
           <div className="workspace-title"><span>{current ? t(current.k) : me.tenant.name}</span><small>{me.tenant.name} · {me.branch.name}</small></div>
           <div className="sp" />
+          {taskUser && (
+            <NavLink to="/app/waiter" className={`task-bell ${openTasks ? "has" : ""}`} aria-label={t("open_tasks_n", { n: openTasks })} title={t("open_tasks_n", { n: openTasks })}>
+              <Icon k="bell" s={18} />{openTasks > 0 && <span className="task-bell-n num">{openTasks > 99 ? "99+" : openTasks}</span>}
+            </NavLink>
+          )}
           <span className={`pill connection ${online ? "ok" : "off"}`} role="status"><span className="dot" />{online ? t("online") : t("offline")}</span>
           <button className="lang-btn" onClick={() => setLang(lang === "en" ? "bn" : "en")} lang={lang === "en" ? "bn" : "en"}>{t("switch_lang")}</button>
           <span className="small muted num" id="clock">

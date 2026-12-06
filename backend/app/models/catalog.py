@@ -60,6 +60,12 @@ class MenuItem(TenantMixin, TimestampMixin, Base):
     sort: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_available: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Item discount (set by owner/manager). PERCENT: value is whole percent 1–90. FLAT: value is paisa off each unit.
+    # Applies to the dish/size price (not add-ons) while now is inside [starts_at, ends_at); open-ended when a bound is null.
+    discount_kind: Mapped[str | None] = mapped_column(String(8))
+    discount_value: Mapped[int | None] = mapped_column(BigInteger)
+    discount_starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    discount_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class MenuItemTag(Base):
