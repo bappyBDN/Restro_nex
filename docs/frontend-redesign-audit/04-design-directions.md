@@ -85,3 +85,17 @@ The brief says to preserve the backend. Option A is additive, but it **requires 
 - **Cart:** review page with line edit/remove, note, estimated totals, "Place order" with explicit review language.
 - **Bottom bar:** Menu · Orders (badge with live count) · Rewards, with seating reachable from the masthead or menu footer. When the cart has items, the bar shows the cart summary as its primary action.
 - **Order tracking:** per-order step line (Sent, Preparing, Ready, Served) plus time placed and estimated ready time, then the bill summary.
+
+## 6. Direction contract (locked 2026-12-06, implementation session)
+
+Mode: **Operate** (ordering task) with a Persuade moment at the top (the masthead and the photo rail). Code-led build; no image generation.
+
+- **THESIS:** The phone becomes the restaurant's own printed menu card: two-ink letterpress (ink and the restaurant's spot colour) on warm card stock, with real dish photographs set into it. It refuses the category default of a stack of rounded white cards with status widgets above the food.
+- **OWN-WORLD:** Card-stock ground, near-black ink, one spot colour per restaurant (Spice Garden: bottle green `#1F5A43`). Young Serif + Tiro Bangla for content (restaurant name, sections, dish names). Inter + Hind Siliguri for every control, label and price. Thick-and-thin double rule under the masthead. Hairline row rules and dotted price leaders. Square-cornered photos. No shadows except on floating layers (sheet, cart bar).
+- **STORY:** Scan → see whose menu it is and your table → see real food at once → read the menu like a card → add with one tap → review → send → watch it move through the kitchen. Service calls are one button away, never in the way.
+- **FIRST VIEWPORT (390×844):** Slim top line (table chip left; language and Service right). Restaurant name set large at about 40 px. Double rule. "Popular here" rail of 4:5 photo tiles (dish name + price under each). The sticky category bar starts at about 520 px. Bottom nav, and the cart bar when the cart has items.
+- **FORM:** Code-led. `seed: none (pinned)`, quoting "PRINTED MENU as the default design system. Borrow selected photo-led elements from Concept B. Use Concept C as an optional dark restaurant theme."
+- **Signature interaction:** the "Add" control morphs in place into an inline stepper, and the cart bar rises; the category ink underline slides with scroll-spy.
+- **FINISH:** unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+
+Fonts verified by rendered specimen (real dish names, EN and BN): Young Serif + Tiro Bangla chosen over Brygada 1918 + Noto Serif Bengali (weights mismatch) and Gloock (the fashion-magazine serif default). All are SIL OFL, loaded from Google Fonts with `display=swap`, and only on the guest route.

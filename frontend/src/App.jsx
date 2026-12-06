@@ -45,7 +45,7 @@ export default function App() {
     <Suspense fallback={<Loading />}>
     <Routes>
       <Route path="/" element={<Landing />} />
-      <Route path="/m/:qr" element={<GuestMenu />} />
+      <Route path="/m/:qr/*" element={<GuestMenu />} />
       <Route path="/login" element={me ? <Home /> : <Login />} />
       <Route path="/signup" element={me ? <Home /> : <Signup />} />
       <Route path="/app" element={me ? <Layout /> : <Navigate to="/login" replace />}>

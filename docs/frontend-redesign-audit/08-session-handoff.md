@@ -1,3 +1,57 @@
+# UPDATE 2026-12-06 (2) — Guest redesign built: phases 1–10 implemented, regression passed
+
+## Completed
+- Guest QR experience (`/m/:qr`) rebuilt as the **Printed Menu** system: card-stock ground, ink, one restaurant spot colour (Spice Garden green `#1F5A43`), Young Serif + Tiro Bangla for content, Inter + Hind Siliguri for every control/price. Evening dark preset via `?theme=evening`.
+- All 10 surfaces in the brief's order: menu page, masthead (table chip, language, Service), sticky category bar with scroll-spy + sliding underline + search, "Popular here" photo rail, printed dish rows (dotted price leaders, square photos, one feature photo per section that does not repeat the rail), item detail sheet (drag-to-dismiss, focus trap, Esc, back button via `?item=`), guest option groups (POS `OptionsBody` untouched), Add → inline stepper morph, cart (edit/remove/note, totals), send-to-kitchen + "sent" sheet with approximate ready time, order tracking (4-step progress, per-item status, bill so far), Service sheet (waiter/water/bill with confirmation and "requested N min ago"), seating floor + reservations, rewards join (OTP) + card.
+- Nested routes: `/m/:qr`, `/cart`, `/orders`, `/seating`, `/seating/reserve`, `/rewards`. The back button works throughout.
+- The timed 4-second rewards popup was removed; joining is offered after an order is sent and from the cart.
+- Toasts moved to the top centre (they no longer cover the cart bar).
+
+## Files
+- New: `frontend/src/pages/guest/{copy.js, theme.js, icons.jsx, kit.jsx, parts.jsx, MenuScreen.jsx, ItemSheet.jsx, CartScreen.jsx, OrdersScreen.jsx, ServiceSheet.jsx, SeatingScreen.jsx, RewardsScreen.jsx, guest.css}`
+- Rewritten: `frontend/src/pages/guest/GuestMenu.jsx` (shell: state + routing; session/cart/order/request logic carried over unchanged)
+- `frontend/src/App.jsx`: route `/m/:qr` → `/m/:qr/*` (one line)
+- `frontend/src/styles.css`: removed the old guest-only `.gx*` block (lines 719–872; it was used by nothing else). Replaced by the scoped `guest.css`, which is loaded only in the guest chunk.
+- **Not touched:** backend (git diff empty), `components/ItemOptions.jsx`, `components/ui.jsx`, `lib/*`, POS, admin.
+
+## Preserved contracts (verified)
+- Storage keys/shapes unchanged: `rnx_guest_${qr}`, `rnx_cart_${qr}` (line keys verified: key, menu_item_id, variant_id, option_ids, qty, note, name, name_bn, detail, unit, _st), `rnx_cust_${restaurant}`, `rnx_res_${qr}`, `rnx_lang`, sessionStorage `rnx_join_seen_${qr}`.
+- Headers: `X-Guest-Token`, `X-Customer-Token`, `Idempotency-Key` (regenerated only after a successful order). 401 → session restart; `ITEM_SOLD_OUT` → menu refetch. Client totals use the same formula.
+
+## Tests performed
+- Screenshots (Playwright Chromium, DPR 2): 360/390/430/768/1024/1440 × EN/BN, plus 390 evening. In `docs/frontend-redesign-audit/screenshots/v1/` (baseline in `screenshots/baseline/`). No console errors and no horizontal overflow at any width.
+- E2E on the dev DB (`scratchpad/pw-scripts/e2e.cjs`): quick add → stepper → `?item=` sheet + back closes → `/cart` → real order #0005 sent with idempotency + guest headers → `/orders` tracking → live strip → water request → bill confirmation declined (no request sent). Staff side: the order appears on `/api/kitchen`, and the WATER task is in `/api/tasks`.
+- POS `/app/pos` screenshot: renders unchanged, no errors.
+- `vite build` passes. The guest chunk is 66 kB (22.6 kB gzip).
+
+## Design decisions
+- Fonts: Young Serif + Tiro Bangla (SIL OFL, Google Fonts, `display=swap`, injected only on the guest route). Young Serif stays first in the stack so Latin names keep one face in Bangla mode.
+- Numbers (counts, points) use the UI font: Young Serif's old-style numerals read poorly as data.
+- The theme's accent is auto-darkened until it reaches 4.5:1 on paper. No `color-mix` (older Android WebViews lack it).
+- Theme config is frontend-only (`theme.js` RESTAURANTS map keyed by restaurant name), because no backend branding fields exist.
+- Motion follows Emil's guidance: transform/opacity only. Sheet 460 ms in (iOS-style drawer curve), 300 ms out. Cart bar 420 ms. Category underline 250 ms. Number ticks 180 ms. Press feedback 160 ms scale 0.97. Drag-to-dismiss uses a distance or velocity threshold. Reduced motion keeps fades and drops movement.
+
+## Skills used
+impeccable (direction contract, anti-default checks), design-taste-frontend (art direction only), emil:animate (motion values/recipes), web-design-guidelines (pending, Phase D).
+
+## Remaining / next steps
+1. Phase D critique pass: impeccable critique/polish/audit references, emil review-animations, web-design-guidelines, then fix the findings.
+2. Real-device feel check of the sheet drag and the stepper morph (cannot be judged from screenshots).
+3. OTP join and reservation flows have been screenshotted but not yet submitted end-to-end in this pass.
+4. Write DESIGN.md (tokens, type, motion) for the guest system.
+
+## Known issues
+- Full-page screenshots show lazy images below the fold as empty boxes. This is a capture artifact; images load on scroll.
+- In dev the session POST fires twice on load (React StrictMode double effect). This is pre-existing behaviour and harmless (`restore_token`).
+- The ETA is an estimate from menu `prep_minutes` (no guest-facing due time in the API). It is labelled "about"/"around".
+
+## Future backend requests (documented only, not implemented)
+- `branding` JSON on the public restaurant payload (accent, preset, logo).
+- Order `due_at`/`placed_at` per item for exact ready times.
+- A tenant id/slug for the `rnx_cust_` key (currently the restaurant name).
+
+---
+
 # 08 — Session Handoff
 
 ## UPDATE 2026-12-06 — Implementation mission, Phase A (audit) complete; awaiting owner decisions
