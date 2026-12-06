@@ -1,3 +1,51 @@
+# UPDATE 2026-12-06 (3) — Guest look replaced with the owner's "Oak & Ember" reference + filters + glass
+
+The owner did not like the Printed Menu look and supplied `docs/reference-images-for-frontend-redesign/oak-and-ember/`
+(HTML/CSS + wood backdrop + fonts). The guest UI now follows it. **That reference is the design source of truth**;
+the Printed Menu direction in 04 §6 is superseded.
+
+## Completed
+- Look: dark wood backdrop (`assets/wood.jpg`, from the reference), cream cards, ember `#a7482d` actions, forest `#425e45`
+  feature cards; Fraunces 600 + DM Sans bundled locally (OFL, from the reference), Tiro Bangla / Hind Siliguri for Bangla.
+  The real restaurant name/branch replace "oak & ember" (the name is not lower-cased).
+- Menu: sticky glass header (brand, Service bell, table chip → seating), intro on the wood, search with filter button,
+  chip row, deals banner, sticky glass category bar (scroll-spy, sliding underline), "The crowd favourites" lead section,
+  2-column photo cards (3 at ≥600px), set-menu feature cards, note card. Add "+" sits on the photo and morphs into a stepper.
+- Filters (`filters.js`): chips All items / Deals / Set menus / Vegetarian / Halal / Spicy / New; filter sheet with the same
+  plus sort (recommended, price ↑, price ↓) and "available now only"; search respects filters; empty states; "Clear filters".
+- Orders: Current/Past segmented control, forest status card (order no., status pill, ready-around time, 4-step bar),
+  cream "On your table soon" card with thumbnails, bill card, "Need anything else?" and "Request bill" rows.
+- Cart, seating (current-table card, room cards with legend + tile grid), reservations, rewards (club card, join card,
+  note), member card restyled. Service / item / filter / sent sheets are cream.
+- Glass: real `backdrop-filter` on header, category bar, dock, photo badges, add buttons/stepper; fake glass (gradient +
+  hairline + inner highlight, no blur) on cards. `theme.js glassMode()` turns real blur off (solid tints, `data-glass="lite"`)
+  on deviceMemory ≤ 2 GB, ≤ 4 cores, `prefers-reduced-transparency`, or no backdrop-filter support. `?glass=on|off` forces it.
+- Bug fixed during testing: the hidden cart bar slid over the bottom nav and swallowed taps (now below the nav, `pointer-events: none` when hidden).
+
+## How the filters get their data (frontend-only; no backend change)
+- **Set menus** = dishes in a category named like "Set Menus / Combos / Platters / Thali / সেট মেনু" (or tagged `set`/`combo`).
+- **Deals** = dishes in a category named like "Deals / Offers / Discounts / অফার / ছাড়" (or tagged `deal`/`offer`/`discount`).
+- Chips and the banner appear only when such dishes exist. **The current dev DB has none**, so on the live URL the
+  Deals / Set menus chips are hidden until the admin creates those categories (Menu → categories/items already supports it).
+- I tried to create demo Set Menus/Deals items through the admin API; logging in as the dev owner was blocked by the
+  permission check, so nothing was created. Screenshots tagged `-fixture` use a **test-only** response fixture inside
+  Playwright (2 sets, 2 deals); the app never uses it.
+- A "was" price / "% OFF" is shown only if the API sends `compare_at_price_paisa` (it does not today) — see backend requests.
+
+## Tests (this update)
+- Screenshots `screenshots/v2-oak/`: 360/390/430/768/1024/1440 × EN/BN with fixture, 390 EN real data, 390 EN `glass=off`.
+  0 console errors, 0 horizontal overflow on every screen.
+- Regression on real data: Vegetarian chip (8 dishes, all veg), sort low→high, clear filters, search hit/miss, quick add +
+  stepper, `rnx_cart` line shape unchanged, `?item=` + back, cart total ৳252, **real order #0007 sent** (Idempotency-Key +
+  X-Guest-Token), seen on `/api/kitchen`; tracking; water request; bill confirmation declined. Production build passes.
+- Not re-verified this run: staff task list (the available staff token lacks `tasks.use`).
+
+## Future backend requests (need approval; NOT implemented)
+1. `compare_at_price_paisa` per item/variant (+ optional `deal_ends_at`) for real strike-through discounts.
+2. Admin-creatable menu tags (today tags are fixed at tenant setup), so `set`/`deal` tags could be used instead of category names.
+3. Structured set-menu components (which dishes, quantities) so savings could be computed instead of written in the description.
+4. Unchanged from before: branding JSON, per-item `due_at`, tenant slug for the `rnx_cust` key.
+
 # UPDATE 2026-12-06 (2) — Guest redesign built: phases 1–10 implemented, regression passed
 
 ## Completed

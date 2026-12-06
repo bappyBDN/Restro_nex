@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { tk } from "../../lib/format";
 import { useGuestToast } from "./kit";
-import { ScreenHead } from "./parts";
+import { Ico } from "./icons";
+import { Intro } from "./parts";
 
 export function JoinPanel({ call, c, onJoined, onSkip, compact, disabled }) {
   const toast = useGuestToast();
@@ -17,7 +18,7 @@ export function JoinPanel({ call, c, onJoined, onSkip, compact, disabled }) {
   const verify = async () => { setBusy(true); try { onJoined(await call("/otp/verify", { method: "POST", body: { kind, value, code, name: name || null, marketing_opt_in: mkt } })); } catch (e) { toast(e.message, "err"); } finally { setBusy(false); } };
   return (
     <div className={`gx-join ${compact ? "compact" : ""}`}>
-      <h2 className="gx-join-h">{c("joinTitle")}</h2>
+      <h2 className="gx-join-h">{compact ? c("joinTitle") : c("joinCardTitle")}</h2>
       <p className="gx-join-sub">{c("joinSub")}</p>
       {disabled ? <p className="gx-notice">{c("tableClosed")}. {c("askStaff")}</p> : !sent ? (
         <div className="gx-form">
@@ -48,22 +49,43 @@ export function JoinPanel({ call, c, onJoined, onSkip, compact, disabled }) {
   );
 }
 
+/** Rewards tab for a guest without a card: club story, join form, reassurance. */
+export function JoinScreen({ call, c, restaurant, disabled, onJoined }) {
+  return (
+    <>
+      <Intro eyebrow={c("rewEyebrow")} title={c("rewTitle")} sub={c("rewSub")} />
+      <section className="gx-feature gx-club">
+        <div className="gx-club-top"><span className="gx-feature-eyebrow">{c("clubEyebrow", { name: restaurant.toUpperCase() })}</span><Ico k="gift" s={24} /></div>
+        <h2 className="gx-club-title">{c("clubTitle")}</h2>
+        <p className="gx-club-text">{c("clubText")}</p>
+      </section>
+      <section className="gx-box"><JoinPanel call={call} c={c} disabled={disabled} onJoined={onJoined} /></section>
+      <aside className="gx-notecard">
+        <h3>{c("joinNote")}</h3>
+        <p>{c("joinNoteText")}</p>
+      </aside>
+    </>
+  );
+}
+
 export function CardScreen({ call, c, onBack, onLogout }) {
   const toast = useGuestToast();
   const [card, setCard] = useState(null);
   const load = useCallback(() => call("/me").then(setCard).catch((e) => { toast(e.message, "err"); onLogout(); }), [call]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
-  if (!card) return <><ScreenHead title={c("rewards")} onBack={onBack} backLabel={c("backToMenu")} /><div className="gx-loading"><span className="gx-spin" /></div></>;
+  const head = <Intro eyebrow={c("memberEyebrow")} title={c("rewTitle")} onBack={onBack} backLabel={c("backToMenu")} />;
+  if (!card) return <>{head}<div className="gx-loading"><span className="gx-spin" /></div></>;
   return (
     <>
-      <ScreenHead title={c("rewards")} onBack={onBack} backLabel={c("backToMenu")} />
-      <section className="gx-card-face">
+      {head}
+      <section className="gx-feature gx-card-face">
         <div className="gx-card-top"><span>{card.name || c("member")}</span>
           {card.tier && <span className="gx-tier"><i style={{ background: card.tier.color }} aria-hidden="true" />{card.tier.name}</span>}</div>
         <p className="gx-card-pts"><b>{card.balance}</b> {c("points")}</p>
         <p className="gx-card-worth">{c("worth")} {tk(card.value_paisa)}</p>
         <p className="gx-card-no">{card.card_number}</p>
       </section>
+      <section className="gx-box">
       {card.next_tier && (
         <div className="gx-progress-wrap">
           <div className="gx-progress-l"><span>{c("nextTier", { n: card.next_tier.needs, tier: card.next_tier.name })}</span><span>{card.next_tier.progress_pct}%</span></div>
@@ -71,24 +93,25 @@ export function CardScreen({ call, c, onBack, onLogout }) {
             <i style={{ transform: `scaleX(${card.next_tier.progress_pct / 100})` }} /></div>
         </div>
       )}
-      <section className="gx-area">
-        <h2 className="gx-sec-h sm">{c("offersForYou")}</h2>
+        <h2 className="gx-box-title">{c("offersForYou")}</h2>
         {card.offers.map((o) => (
           <div key={o.id} className={`gx-offer ${o.eligible ? "is-ok" : ""}`}><b>{o.title}</b><span>{o.description}</span>
             <small>{o.eligible ? c("askCashier") : o.reason}</small></div>))}
         {!card.offers.length && <p className="gx-hint">{c("noOffers")}</p>}
       </section>
-      <section className="gx-area">
-        <h2 className="gx-sec-h sm">{c("pointsHistory")}</h2>
+      <section className="gx-box">
+        <h2 className="gx-box-title">{c("pointsHistory")}</h2>
         <ul className="gx-hist">
           {card.history.map((h, i) => <li key={i}><span>{h.note || h.kind}</span><b className={h.points > 0 ? "up" : "down"}>{h.points > 0 ? "+" : ""}{h.points}</b></li>)}
         </ul>
         <p className="gx-hint">{c("showStaff")}</p>
       </section>
+      <section className="gx-box">
       <label className="gx-check"><input type="checkbox" checked={card.marketing_opt_in}
         onChange={async (e) => { await call("/me", { method: "PATCH", body: { marketing_opt_in: e.target.checked } }); load(); }} /><span>{c("marketing")}</span></label>
       <p className="gx-hint">{card.contact} · {card.visits === 1 ? c("visit") : c("visits", { n: card.visits })}</p>
       <button type="button" className="gx-textbtn muted" onClick={onLogout}>{c("removeCard")}</button>
+      </section>
     </>
   );
 }

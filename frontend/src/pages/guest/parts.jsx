@@ -21,15 +21,19 @@ export function GuestImg({ src, w = 320, ratio = "1 / 1", alt = "", className = 
   );
 }
 
-/** Compact header used on every screen other than the menu. */
-export function ScreenHead({ title, sub, onBack, backLabel }) {
+/** Page intro set on the wood: eyebrow, display title, sub line; optional back button and aside. */
+export function Intro({ eyebrow, title, sub, onBack, backLabel, aside }) {
   return (
-    <header className="gx-head">
+    <header className="gx-intro">
       {onBack && <button type="button" className="gx-back" onClick={onBack} aria-label={backLabel}><Ico k="back" s={20} w={1.8} /></button>}
-      <div>
-        <h1 className="gx-head-title">{title}</h1>
-        {sub && <p className="gx-head-sub">{sub}</p>}
-      </div>
+      {(eyebrow || aside) && <div className="gx-intro-top">{eyebrow && <span className="gx-eyebrow">{eyebrow}</span>}{aside}</div>}
+      <h1 className="gx-intro-title">{title}</h1>
+      {sub && <p className="gx-intro-sub">{sub}</p>}
     </header>
   );
+}
+
+/** Stand-in for a dish without a photo: warm block with its emoji or initial. Never a fake photo. */
+export function NoPhoto({ m, ratio = "4 / 3", className = "" }) {
+  return <span className={`gx-img gx-nophoto ${className}`} style={{ aspectRatio: ratio }} aria-hidden="true"><span>{m.emoji || (m.name_en || "?").slice(0, 1)}</span></span>;
 }

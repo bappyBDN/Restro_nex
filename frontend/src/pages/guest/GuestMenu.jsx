@@ -8,16 +8,17 @@ import { useLang } from "../../lib/i18n";
 import { tk } from "../../lib/format";
 import { hasOptions, initialSel, toLine } from "../../components/ItemOptions";
 import { makeCopy } from "./copy";
-import { loadGuestFonts, resolveTheme } from "./theme";
+import { THEME_COLOR, glassMode, loadGuestFonts } from "./theme";
+import { DIET, EMPTY_FILTER, applyFilter, classify, isFiltered } from "./filters";
 import { Ico } from "./icons";
 import { GuestToastProvider, Sheet, Skeleton, Tick, useGuestToast } from "./kit";
-import MenuScreen from "./MenuScreen";
+import MenuScreen, { FilterBody } from "./MenuScreen";
 import { ItemBody, ItemFoot } from "./ItemSheet";
 import CartScreen from "./CartScreen";
 import OrdersScreen from "./OrdersScreen";
 import ServiceBody from "./ServiceSheet";
 import { Reserve, Seating } from "./SeatingScreen";
-import { CardScreen, JoinPanel } from "./RewardsScreen";
+import { CardScreen, JoinPanel, JoinScreen } from "./RewardsScreen";
 import { dishName } from "./parts";
 import "./guest.css";
 
@@ -46,6 +47,8 @@ function Guest() {
   const [closed, setClosed] = useState(null);
   const [sess, setSess] = useState(null);
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState(EMPTY_FILTER);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [cart, setCart] = useState(() => JSON.parse(localStorage.getItem(`rnx_cart_${qr}`) || "[]"));
   const [sheet, setSheet] = useState(null); // { m, st, edit?: index }
   const [attempted, setAttempted] = useState(false);
@@ -101,16 +104,16 @@ function Guest() {
     if (custToken && !sess.customer) call("/me/link", { method: "POST", body: {} }).then(loadSession).catch(() => localStorage.removeItem(custKey));
   }, [guest, info, sess?.customer, custToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* ---- theme ---- */
-  const theme = useMemo(() => resolveTheme(info?.restaurant.name, loc.search), [info?.restaurant.name, loc.search]);
+  /* ---- look: wood backdrop behind the browser chrome; real glass only where the device can afford it ---- */
+  const glass = useMemo(() => glassMode(loc.search), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]') || Object.assign(document.head.appendChild(document.createElement("meta")), { name: "theme-color" });
     const prev = meta.content;
-    meta.content = theme.themeColor;
-    document.documentElement.style.background = theme.themeColor;
-    document.body.style.background = theme.themeColor;
+    meta.content = THEME_COLOR;
+    document.documentElement.style.background = THEME_COLOR;
+    document.body.style.background = THEME_COLOR;
     return () => { meta.content = prev; document.documentElement.style.background = ""; document.body.style.background = ""; };
-  }, [theme.themeColor]);
+  }, []);
   useEffect(() => { if (info) document.title = info.restaurant.name; }, [info]);
 
   /* ---- item sheet <-> ?item= (so the back button closes it) ---- */
@@ -144,6 +147,7 @@ function Guest() {
   const plainLine = (m) => cart.find((l) => l.menu_item_id === m.id && !l.option_ids.length && !l.note);
   const cartPlainQty = (m) => plainLine(m)?.qty || 0;
   const cartQty = (m) => cart.filter((l) => l.menu_item_id === m.id).reduce((a, l) => a + l.qty, 0);
+  const itemsByName = useMemo(() => Object.fromEntries((info?.menu.items || []).map((m) => [m.name_en, m])), [info]);
   const prepByName = useMemo(() => Object.fromEntries((info?.menu.items || []).map((m) => [m.name_en, m.prep_minutes || 0])), [info]);
 
   const quickAdd = (m) => {
@@ -186,18 +190,17 @@ function Guest() {
     loadSession();
   };
 
-  const rootStyle = theme.vars;
+  const root = { className: "gx2", "data-glass": glass, lang };
   if (fatal) return (
-    <div className="gx2" data-theme={theme.preset} style={rootStyle} lang={lang}>
+    <div {...root}>
       <main className="gx2-app"><div className="gx-empty tall"><p className="gx-empty-h">{fatal}</p><p>{c("fatalHelp")}</p></div></main>
     </div>
   );
   if (!info) return (
-    <div className="gx2" data-theme={theme.preset} style={rootStyle} lang={lang} aria-busy="true">
+    <div {...root} aria-busy="true">
       <main className="gx2-app gx-skeleton" aria-label={c("loading")}>
-        <Skeleton w="38%" h={12} /><Skeleton w="72%" h={36} style={{ marginTop: 22 }} /><Skeleton w="100%" h={3} style={{ marginTop: 16 }} />
-        <div style={{ display: "flex", gap: 12, marginTop: 24 }}><Skeleton w="44%" h={190} /><Skeleton w="44%" h={190} /></div>
-        {[0, 1, 2].map((i) => <Skeleton key={i} w="100%" h={84} style={{ marginTop: 18 }} />)}
+        <Skeleton w="34%" h={12} /><Skeleton w="78%" h={34} style={{ marginTop: 12 }} /><Skeleton w="100%" h={48} style={{ marginTop: 22 }} />
+        <div className="gx-grid" style={{ marginTop: 26 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} w="100%" h={236} />)}</div>
       </main>
     </div>
   );
@@ -212,15 +215,30 @@ function Guest() {
   const placedEta = placed ? Math.max(0, ...(placed.items || []).map((i) => prepByName[i.name] ?? 0)) : 0;
   const showCartBar = cartN > 0 && !sheet && screen !== "cart" && screen !== "reserve";
   const navOn = (k) => (k === "seating" && screen === "reserve") || screen === k || (k === "orders" && screen === "cart");
+  const branchName = (info.restaurant.branch || "").split("·").pop().trim();
+  const cls = classify(info.menu);
+  const filteredCount = applyFilter(info.menu.items, filter, cls).length;
   const NAV = [["menu", "menu"], ["orders", "orders"], ["seating", "seating"], ["rewards", "rewards"]];
 
   return (
-    <div className="gx2" data-theme={theme.preset} style={rootStyle} lang={lang}>
+    <div {...root}>
+      <header className="gx-hdr">
+        <div className="gx-hdr-in">
+          <div className="gx-brand">
+            <span className="gx-brand-name">{info.restaurant.name}</span>
+            {branchName && <span className="gx-brand-tag">{branchName}</span>}
+          </div>
+          <div className="gx-hdr-act">
+            {canOrder && <button type="button" className="gx-iconbtn" onClick={() => setService("menu")} aria-label={c("service")}><Ico k="bell" s={20} /></button>}
+            <button type="button" className="gx-tablechip" onClick={() => go("seating")}><Ico k="seating" s={16} w={1.8} /><span>{c("tableN", { t: info.table.code })}</span></button>
+          </div>
+        </div>
+      </header>
       <main className={`gx2-app ${showCartBar || screen === "cart" ? "has-bar" : ""}`} data-screen={screen}>
         {screen === "menu" && (
           <MenuScreen info={info} lang={lang} c={c} canOrder={canOrder} closedMsg={closed} live={live} onTrack={() => go("orders")}
             cartQty={cartQty} cartPlainQty={cartPlainQty} onOpen={openItem} onQuick={quickAdd} onDec={quickDec} q={q} setQ={setQ}
-            onLang={() => setLang(lang === "bn" ? "en" : "bn")} onService={() => setService("menu")} />
+            filter={filter} setFilter={setFilter} onFilters={() => setFiltersOpen(true)} onLang={() => setLang(lang === "bn" ? "en" : "bn")} />
         )}
         {screen === "cart" && (
           <CartScreen cart={cart} setCart={setCart} lang={lang} c={c} sub={sub} sc={sc} vat={vat} total={total} info={info} itemsById={itemsById}
@@ -228,14 +246,14 @@ function Guest() {
             onEdit={(i) => { const l = cart[i]; const m = itemsById[l.menu_item_id]; if (m) { setAttempted(false); setSheet({ m, st: { ...(l._st || initialSel(m)), qty: l.qty }, edit: i }); } }} />
         )}
         {screen === "orders" && (
-          <OrdersScreen orders={orders} bill={sess?.bill} lang={lang} c={c} info={info} canOrder={canOrder} prepByName={prepByName}
-            onMenu={() => go("menu")} onService={(type) => (type === "BILL_REQUEST" ? setService("bill") : request(type).catch(() => {}))} />
+          <OrdersScreen orders={orders} bill={sess?.bill} lang={lang} c={c} info={info} canOrder={canOrder} prepByName={prepByName} itemsByName={itemsByName}
+            onAssist={() => setService("menu")} onMenu={() => go("menu")} onService={(type) => (type === "BILL_REQUEST" ? setService("bill") : request(type).catch(() => {}))} />
         )}
-        {screen === "seating" && <Seating data={seating} c={c} onPick={(tb) => { setPrefTable(tb.id); go("reserve"); }} onReserve={() => { setPrefTable(null); go("reserve"); }} />}
+        {screen === "seating" && <Seating data={seating} c={c} table={info.table} onPick={(tb) => { setPrefTable(tb.id); go("reserve"); }} onReserve={() => { setPrefTable(null); go("reserve"); }} />}
         {screen === "reserve" && <Reserve qr={qr} c={c} lang={lang} custToken={custToken} prefTable={prefTable} onBack={() => go("seating")} onDone={loadSeating} />}
         {screen === "rewards" && (myCard
           ? <CardScreen call={call} c={c} onBack={() => go("menu")} onLogout={() => { localStorage.removeItem(custKey); go("menu"); loadSession(); }} />
-          : <div className="gx-rewards-join"><JoinPanel call={call} c={c} disabled={!guest} onJoined={onJoined} /></div>)}
+          : <JoinScreen call={call} c={c} restaurant={info.restaurant.name} disabled={!guest} onJoined={onJoined} />)}
       </main>
 
       {screen === "cart" && cart.length > 0 && (
@@ -250,6 +268,7 @@ function Guest() {
           <span className="gx-cartbar-n"><Tick v={cartN} /></span>
           <span className="gx-cartbar-l">{c("viewOrder")}</span>
           <span className="gx-cartbar-r"><Tick v={sub} format={tk} /></span>
+          <Ico k="arrow" s={19} w={1.8} />
         </button>
       </div>
 
@@ -274,6 +293,16 @@ function Guest() {
             }} />
         ) : null}>
         {sheet && <ItemBody m={sheet.m} st={sheet.st} setSt={(st) => setSheet({ ...sheet, st })} lang={lang} c={c} canOrder={canOrder} closedMsg={closed} attempted={attempted} />}
+      </Sheet>
+
+      <Sheet open={filtersOpen} onClose={() => setFiltersOpen(false)} label={c("filters")} closeLabel={c("close")}
+        footer={<>
+          <button type="button" className="gx-btn quiet" disabled={!isFiltered(filter)} onClick={() => setFilter(EMPTY_FILTER)}>{c("clearAll")}</button>
+          <button type="button" className="gx-btn primary grow" data-testid="filters-apply" onClick={() => setFiltersOpen(false)}>
+            {filteredCount === 0 ? c("showNone") : filteredCount === 1 ? c("showOne") : c("showN", { n: filteredCount })}</button>
+        </>}>
+        {filtersOpen && <FilterBody c={c} filter={filter} setFilter={setFilter} hasSets={info.menu.items.some(cls.isSet)}
+          hasDeals={info.menu.items.some(cls.isDeal)} dietTags={DIET.filter((t) => info.menu.items.some((m) => m.tags.includes(t)))} />}
       </Sheet>
 
       <Sheet open={!!service} onClose={() => setService(null)} label={c("serviceTitle")} closeLabel={c("close")}>

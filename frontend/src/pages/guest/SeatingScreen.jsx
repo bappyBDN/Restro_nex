@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { Ico } from "./icons";
 import { useGuestToast } from "./kit";
-import { ScreenHead } from "./parts";
+import { Intro } from "./parts";
 
 const pad = (n) => String(n).padStart(2, "0");
 const dhakaNow = () => new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Dhaka" }));
@@ -27,41 +27,50 @@ function timeOptions(day) {
 const fmtWhen = (iso, lang) => new Date(iso).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" });
 const ago = (iso, c) => { const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000)); return s < 45 ? c("justNow") : c("minAgo", { n: Math.round(s / 60) }); };
 
-function SeatGlyph({ n }) {
-  const cells = Math.min(Math.max(n, 2), 8);
-  return <span className={`gx-seats c${cells > 4 ? 3 : 2}`} aria-hidden="true">{Array.from({ length: cells }, (_, i) => <i key={i} />)}</span>;
-}
-
-export function Seating({ data, c, onPick, onReserve }) {
-  if (!data) return <><ScreenHead title={c("findTable")} /><div className="gx-loading"><span className="gx-spin" /></div></>;
+export function Seating({ data, c, table, onPick, onReserve }) {
+  const intro = <Intro eyebrow={c("seatEyebrow")} title={c("seatTitle")} sub={c("seatSub")} />;
+  if (!data) return <>{intro}<div className="gx-loading"><span className="gx-spin" /></div></>;
   const k = data.counts;
+  const mine = data.areas.flatMap((a) => a.tables.map((tb) => ({ ...tb, area: a.name }))).find((tb) => tb.you);
   return (
     <>
-      <ScreenHead title={c("findTable")} sub={<><span className="gx-live-dot" aria-hidden="true" /> {c("liveStatus")} · {c("updated", { ago: ago(data.updated_at, c) })}</>} />
-      <dl className="gx-counts">
-        <div><dt>{c("available")}</dt><dd>{k.available}</dd></div>
-        <div><dt>{c("occupied")}</dt><dd>{k.occupied}</dd></div>
-        <div><dt>{c("reserved")}</dt><dd>{k.reserved}</dd></div>
-        <div><dt>{c("total_")}</dt><dd>{k.total}</dd></div>
-      </dl>
-      <p className="gx-hint">{c("selectTable")}</p>
+      {intro}
+      <section className="gx-feature gx-curtable">
+        <span className="gx-curtable-no">{table.code}</span>
+        <span className="gx-curtable-info">
+          <span className="gx-feature-eyebrow">{c("seatedAt")}</span>
+          <span className="gx-curtable-name">{c("tableN", { t: table.code })}</span>
+          <span className="gx-curtable-meta">{[table.capacity && `${table.capacity} ${c("seats")}`, mine?.area].filter(Boolean).join(" · ")}</span>
+        </span>
+      </section>
       {data.areas.map((a) => (
-        <section key={a.name} className="gx-area">
-          <h2 className="gx-sec-h sm">{a.name}<span>{a.tables.length} {c("tables")}</span></h2>
+        <section key={a.name} className="gx-box gx-room">
+          <div className="gx-box-head">
+            <h2 className="gx-box-title">{a.name}</h2>
+            <span className="gx-box-meta"><span className="gx-live-dot" aria-hidden="true" /> {c("liveStatus")} · {ago(data.updated_at, c)}</span>
+          </div>
+          <ul className="gx-legend">
+            <li><i className="available" aria-hidden="true" />{c("available")} {a.tables.filter((t) => t.status === "available").length}</li>
+            <li><i className="occupied" aria-hidden="true" />{c("occupied")} {a.tables.filter((t) => t.status === "occupied").length}</li>
+            {a.tables.some((t) => t.status === "reserved") && <li><i className="reserved" aria-hidden="true" />{c("reserved")} {a.tables.filter((t) => t.status === "reserved").length}</li>}
+            <li><i className="you" aria-hidden="true" />{c("yourTable")}</li>
+          </ul>
           <div className="gx-floor">
             {a.tables.map((tb) => (
-              <button key={tb.id} type="button" className={`gx-tbl ${tb.status} ${tb.you ? "is-you" : ""}`} disabled={tb.status !== "available"} onClick={() => onPick(tb)}
-                aria-label={`${tb.code}, ${c(tb.status)}, ${tb.capacity} ${c("seats")}`}>
-                <b>{tb.code}{tb.you && <em> · {c("you")}</em>}</b>
-                <SeatGlyph n={tb.capacity} />
-                <span className="gx-tbl-st">{c(tb.status)} · {tb.capacity} {c("seats")}</span>
+              <button key={tb.id} type="button" className={`gx-tbl ${tb.status} ${tb.you ? "is-you" : ""}`} disabled={tb.you || tb.status !== "available"} onClick={() => onPick(tb)}
+                aria-label={`${tb.code}, ${tb.you ? c("yourTable") : c(tb.status)}, ${tb.capacity} ${c("seats")}`}>
+                <Ico k="seating" s={21} w={1.7} />
+                <b>{tb.code}</b>
+                <span className="gx-tbl-st">{tb.capacity} {c("seats")}</span>
               </button>
             ))}
           </div>
         </section>
       ))}
-      <section className="gx-plan">
-        <h2 className="gx-sec-h sm">{c("planning")}</h2>
+      <p className="gx-onwood-hint">{c("selectTable")} · {c("total_")} {k.total} · {c("available")} {k.available}</p>
+      <section className="gx-box gx-plan">
+        <h2 className="gx-box-title">{c("planning")}</h2>
+        <p className="gx-box-sub">{c("confirmedNote")}</p>
         <button type="button" className="gx-btn primary" onClick={onReserve}>{c("reserveCta")}<Ico k="arrow" s={18} /></button>
       </section>
     </>
@@ -124,8 +133,8 @@ export function Reserve({ qr, c, lang, custToken, prefTable, onBack, onDone }) {
   const tone = (s) => (s === "CONFIRMED" || s === "SEATED" ? "ok" : s === "REQUESTED" ? "warn" : "err");
   if (done) return (
     <>
-      <ScreenHead title={c("sentRes")} onBack={onBack} backLabel={c("back")} />
-      <section className="gx-done">
+      <Intro eyebrow={c("reserveEyebrow")} title={c("sentRes")} onBack={onBack} backLabel={c("back")} />
+      <section className="gx-box gx-done">
         <span className="gx-done-mark"><Ico k="check" s={26} w={2} /></span>
         <p>{c("sentResSub")}</p>
         <p className="gx-code">{done.code}</p>
@@ -136,15 +145,15 @@ export function Reserve({ qr, c, lang, custToken, prefTable, onBack, onDone }) {
           <div><dt>{c("status")}</dt><dd>{c(done.status)}</dd></div>
         </dl>
       </section>
-      <button type="button" className="gx-btn quiet" onClick={() => setDone(null)}>{c("reserveCta")}</button>
+      <button type="button" className="gx-btn onwood" onClick={() => setDone(null)}>{c("reserveCta")}</button>
     </>
   );
 
   const selected = avail?.find((tb) => tb.id === tableId);
   return (
     <>
-      <ScreenHead title={c("reserveTitle")} sub={c("reserveSub")} onBack={onBack} backLabel={c("back")} />
-      <div className="gx-form">
+      <Intro eyebrow={c("reserveEyebrow")} title={c("reserveTitle")} sub={c("reserveSub")} onBack={onBack} backLabel={c("back")} />
+      <div className="gx-box gx-form">
         <Select label={c("date")} value={day} onChange={setDay} options={days.filter((d) => timeOptions(d.v).length)} />
         <div className="gx-form-2">
           <Select label={c("time")} value={at || ""} onChange={setAt} options={times} />
@@ -167,8 +176,8 @@ export function Reserve({ qr, c, lang, custToken, prefTable, onBack, onDone }) {
         <p className="gx-hint">{c("confirmedNote")}</p>
       </div>
       {mine.length > 0 && (
-        <section className="gx-area">
-          <h2 className="gx-sec-h sm">{c("myRes")}</h2>
+        <section className="gx-box">
+          <h2 className="gx-box-title">{c("myRes")}</h2>
           <ul className="gx-res">
             {mine.map((r) => (
               <li key={r.code}><div><b>{fmtWhen(r.reserved_for, lang)}</b><small>{r.guests} {c("guestMany")}{r.table ? ` · ${r.table.code}` : ""} · {r.code}</small></div>

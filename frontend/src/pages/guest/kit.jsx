@@ -161,9 +161,9 @@ export function Sheet({ open, onClose, label, children, footer, tall = false, cl
 }
 
 /* ---------------- Stepper ---------------- */
-export function Stepper({ value, onDec, onInc, min = 0, max = 99, decLabel, incLabel, size = "md", label }) {
+export function Stepper({ value, onDec, onInc, min = 0, max = 99, decLabel, incLabel, size = "md", label, className = "" }) {
   return (
-    <div className={`gx-stepper ${size}`} role="group" aria-label={label}>
+    <div className={`gx-stepper ${size} ${className}`} role="group" aria-label={label}>
       <button type="button" onClick={onDec} disabled={value <= min} aria-label={decLabel}><Ico k="minus" s={16} w={1.8} /></button>
       <span className="gx-stepper-n" aria-live="polite"><Tick v={value} /></span>
       <button type="button" onClick={onInc} disabled={value >= max} aria-label={incLabel}><Ico k="plus" s={16} w={1.8} /></button>
