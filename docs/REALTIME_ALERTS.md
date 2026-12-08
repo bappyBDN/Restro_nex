@@ -53,8 +53,32 @@ frontend/public/sounds/
 ## Browser autoplay
 
 Browsers block sound until the user interacts with the page. On staff screens the first tap, click or key press
-anywhere unlocks audio. Until then the header shows an **Enable alert sound** button. Each page reload needs one tap
-again (a browser rule). Keep the staff device's volume up; on phones, silent mode may still mute web audio.
+anywhere unlocks audio. Until then the header shows an **Enable alert sound** button; waiter and kitchen screens get
+the full-screen prompt, while owners/managers get a non-blocking banner at the top of the page.
+
+* The unlock listeners stay armed until audio really runs. If the browser suspends or interrupts audio later (screen
+  sleep, another app, iOS Safari), they re-arm automatically and the next tap wakes sound again — no reload needed.
+* An alert that arrives while audio is still locked is **queued and replayed on the next tap**, so a request is never
+  silently lost.
+* **Later** on the prompt/banner hides it for 10 minutes, then it comes back (a prompt hidden forever is how devices
+  end up missing alerts). The old permanent skip is migrated to the same 10-minute rule.
+* If a second alert of the same kind arrives while the first is still ringing, it is queued (up to 4) instead of being
+  dropped.
+* Keep the staff device's volume up; on phones, silent mode may still mute web audio.
+
+## Diagnostics
+
+**Settings → Alerts & sounds → Diagnostics** (owner, manager) shows the current state on that device:
+
+| Row             | What it tells you                                                        |
+|-----------------|--------------------------------------------------------------------------|
+| Live updates    | Connected or reconnecting, plus how long ago the last message arrived.   |
+| Browser audio   | `running` (ready) or `suspended`/`interrupted` (blocked until a tap).      |
+| Last alert      | When the last alert rang here, and which kind; **Test alert sound** rings. |
+| Queued alerts   | Alerts waiting for the next tap (from before audio was unlocked).          |
+
+The same events are logged to the browser console as `[alerts] …` lines (audio state/unlock, play, queued, WebSocket
+open/live/closed/reconnect), which makes a staff device easy to check from the field.
 
 ## How it works
 
@@ -64,10 +88,17 @@ again (a browser rule). Keep the staff device's volume up; on phones, silent mod
 * Events are queued on the DB session and sent only **after commit** (`app/core/realtime.py`), filtered by tenant,
   branch and permission.
 * `GET/PUT /api/alerts/prefs` — read (all staff) / change (owner, manager) the switches.
-* Frontend: `src/lib/realtime.js` (shared socket, auto-reconnect), `src/lib/alertSound.js` (unlock, playback),
-  `components/TaskAlerts.jsx` (guest-request alerts), `pages/Kitchen.jsx` (order alerts).
-* Fallback: screens keep polling (tasks every 8 s while the socket is down, 30 s while live; kitchen every 4 s), so
+* Frontend: `src/lib/realtime.js` (shared socket, watchdog, auto-reconnect), `src/lib/alertSound.js` (unlock, queued
+  playback), `components/TaskAlerts.jsx` (guest-request alerts), `pages/Kitchen.jsx` (order alerts).
+* **Watchdog:** a half-open socket (phone slept, Wi-Fi roamed) never fires `close`, so after 60 s without a message —
+  or 15 s stuck connecting — the client drops it and reconnects. Waking the tab or regaining network also re-checks
+  the connection immediately.
+* **Catch-up on reconnect:** when `hello` arrives again, guest-request and kitchen polls run at once and fetch what
+  was missed while offline. The first poll after sign-in seeds requests that already existed, so old alerts are not
+  replayed; requests created after start-up still ring.
+* Fallback: screens keep polling (tasks every 8 s while the socket is down, 10 s while live; kitchen every 4 s), so
   nothing is lost if the connection drops.
+* Signing out clears the "already announced" task/order memory, so the next sign-in starts clean.
 * Delivery is in-process: run a single web worker (Render default `WEB_CONCURRENCY=1`). Several workers would need a
   shared broker (e.g. Redis pub/sub). Polling still covers that case, just slower.
 

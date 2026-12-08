@@ -5,9 +5,9 @@ import { dateTime, METHOD_LABEL } from "../lib/format";
 import { Loading, Modal, PageHead, Switch, useData, useDialog, useToast } from "../components/ui";
 import { useLang } from "../lib/i18n";
 import { QrModal } from "./Floor";
-import { useSoundUnlocked } from "../lib/alertSound";
+import { playAlert, unlockNow, useSoundDiagnostics } from "../lib/alertSound";
 import { SoundSettingsPanel } from "../components/SoundControl";
-import { updatePrefsLocally, useRealtimeStatus } from "../lib/realtime";
+import { updatePrefsLocally, useRealtimeDiagnostics } from "../lib/realtime";
 
 const SECTIONS = [
   ["general", "Restaurant", "settings.manage"], ["tax", "Tax & charges", "settings.manage"], ["payments", "Payments", "settings.manage"],
@@ -208,14 +208,15 @@ function Notifications() {
 
 /* Manager panel: which guest requests / kitchen tickets notify staff and ring the alert sound (branch-wide, live). */
 function AlertSettings() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const toast = useToast();
   const { data, reload } = useData(() => get("/alerts/prefs"), []);
   const [busy, setBusy] = useState(null);
-  const sound = useSoundUnlocked();
-  const live = useRealtimeStatus() === "live";
+  const audio = useSoundDiagnostics();
+  const rt = useRealtimeDiagnostics(2000);
   if (!data) return <Loading />;
   const prefs = data.prefs;
+  const live = rt.status === "live";
   const rows = [["waiter", "service"], ["cleaning", "service"], ["billing", "service"], ["kitchen", "kitchen"]];
   const save = async (key, value) => {
     setBusy(key);
@@ -226,6 +227,14 @@ function AlertSettings() {
       toast(t("al_saved"), "ok");
     } catch (e) { toast(e.message, "err"); } finally { setBusy(null); }
   };
+  const test = async () => { await unlockNow(); playAlert("service", { force: true }); };
+  const wsAge = rt.lastMessageAt ? Math.max(0, Math.round((Date.now() - rt.lastMessageAt) / 1000)) : null;
+  const wsText = live ? t("snd_diag_live", { s: wsAge ?? 0 })
+    : rt.status === "connecting" || wsAge == null ? t("snd_diag_waiting") : t("snd_diag_off", { s: wsAge });
+  const lastAlert = audio.lastPlayAt
+    ? new Date(audio.lastPlayAt).toLocaleTimeString(lang === "bn" ? "bn-BD" : "en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : t("snd_diag_never");
+  const queued = audio.pending.map((k) => t(k === "kitchen" ? "snd_kind_kitchen" : "snd_kind_service"));
   return (
     <Section title={t("al_title")} sub={t("al_sub")}>
       <div className="card"><div className="bd">
@@ -238,13 +247,27 @@ function AlertSettings() {
       </div></div>
       <h3 className="sound-h">{t("snd_device")}</h3>
       <div className="card section"><div className="bd">
-        <div className="list-row">
-          <span className="sp"><span style={{ fontWeight: 500 }}>{t("snd_conn")}</span>
-            <div className="small muted">{sound ? (live ? t("al_live") : t("al_poll")) : t("al_locked")}</div></span>
-          <span className={`badge ${live ? "b-ok" : "b-wa"}`}>{live ? t("al_live") : "…"}</span>
-        </div>
         <SoundSettingsPanel />
         <p className="small muted" style={{ marginTop: 12 }}>{t("snd_device_note")} {t("al_files")}</p>
+      </div></div>
+      <h3 className="sound-h">{t("snd_diag")}</h3>
+      <div className="card section"><div className="bd">
+        <div className="list-row">
+          <span className="sp"><span style={{ fontWeight: 500 }}>{t("snd_diag_ws")}</span>
+            <div className="small muted">{wsText}</div></span>
+          <span className={`badge ${live ? "b-ok" : "b-wa"}`}>{live ? t("al_live") : t("al_poll")}</span>
+        </div>
+        <div className="list-row">
+          <span className="sp"><span style={{ fontWeight: 500 }}>{t("snd_diag_audio")}</span>
+            <div className="small muted">{audio.unlocked ? t("snd_diag_audio_ok") : t("al_locked")}</div></span>
+          <span className={`badge ${audio.unlocked ? "b-ok" : "b-wa"}`}>{audio.unlocked ? t("snd_diag_ready") : t("snd_diag_blocked")}</span>
+        </div>
+        <div className="list-row">
+          <span className="sp"><span style={{ fontWeight: 500 }}>{t("snd_diag_last")}</span>
+            <div className="small muted">{lastAlert}{queued.length ? ` · ${t("snd_diag_pending")}: ${queued.join(", ")}` : ""}</div></span>
+          <button type="button" className="btn sm" onClick={test}>{t("snd_diag_test")}</button>
+        </div>
+        <p className="small muted" style={{ marginTop: 8 }}>{t("snd_diag_hint")}</p>
       </div></div>
     </Section>
   );

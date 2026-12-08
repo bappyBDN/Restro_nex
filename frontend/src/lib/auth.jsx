@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { get, getToken, post, setToken, setUnauthorizedHandler } from "./api";
+import { disconnect, resetRealtimeAlerts } from "./realtime";
+import { resetTaskAlerts } from "../components/TaskAlerts";
 
 const AuthCtx = createContext(null);
 
@@ -10,6 +12,10 @@ export function AuthProvider({ children }) {
   const logout = useCallback(() => {
     setToken(null);
     setMe(null);
+    disconnect();
+    // start the next sign-in with a clean alert history (no stale dedupe, no old requests replayed)
+    resetRealtimeAlerts();
+    resetTaskAlerts();
   }, []);
 
   const refresh = useCallback(async () => {
@@ -32,12 +38,17 @@ export function AuthProvider({ children }) {
     const r = await post("/auth/login", { email, password }, { auth: false });
     setToken(r.token, remember);
     setMe(r.me);
+    // this sign-in starts a new alert session: requests open before it are seeded, not replayed
+    resetRealtimeAlerts();
+    resetTaskAlerts();
     return r.me;
   };
   const signup = async (body) => {
     const r = await post("/auth/signup", body, { auth: false });
     setToken(r.token);
     setMe(r.me);
+    resetRealtimeAlerts();
+    resetTaskAlerts();
     return r.me;
   };
   const can = (p) => !!me?.permissions?.includes(p);

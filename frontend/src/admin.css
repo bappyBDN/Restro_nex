@@ -425,7 +425,9 @@ s.was { color: var(--ink-400); font-weight: 400; margin-right: 6px; text-decorat
 .sound-gate-box p { margin: 0 0 8px; }
 .sound-gate-box .btn.lg { width: 100%; min-height: 52px; }
 .sound-gate-ic { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: #fdf3e1; color: #8a5a12; }
-@media (max-width: 760px) { .sound-pop { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }
+.sound-banner { display: flex; align-items: center; gap: 10px; background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--warn-line); }
+.sound-banner .sp { flex: 1; min-width: 0; }
+@media (max-width: 760px) { .sound-pop { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } .sound-banner { flex-wrap: wrap; padding: 8px 12px; } }
 
 /* Settings › Notifications: test email row */
 .test-email { gap: 10px; flex-wrap: wrap; }

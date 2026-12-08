@@ -5,9 +5,11 @@ import { getSoundSettings } from "../lib/alertSound";
 
 /* Staff alerts for guest requests: call waiter / take order / water (→ "waiter" switch), table cleaning (→ "cleaning"),
    bill request (→ "billing"). New requests arrive instantly over the WebSocket; a polling fallback (8 s while the socket
-   is down, 30 s while it is live) catches anything missed. Both paths share one "seen" set, so a request is announced
+   is down, 10 s while it is live) catches anything missed. Both paths share one "seen" set, so a request is announced
    exactly once — except when the guest asks again, which re-alerts on purpose.
-   The first poll only seeds what already exists, so opening the app never replays old alerts. */
+   The first poll seeds requests that already existed when the app opened (no replay of old alerts), but still announces
+   anything created after start-up, so a request that lands while the socket is connecting is not swallowed.
+   The poll runs immediately on reconnect (`hello`) and whenever the tab becomes visible again. */
 
 export const CATEGORY = { CALL_WAITER: "waiter", TAKE_ORDER: "waiter", WATER: "waiter", CLEAN_TABLE: "cleaning", BILL_REQUEST: "billing" };
 const GUEST_TYPES = Object.keys(CATEGORY);
@@ -36,6 +38,14 @@ export function chime() {
 
 const seen = new Set();
 let seeded = false;
+let sessionStart = Date.now();
+
+/** Sign-out: clear the dedupe set and re-arm first-poll seeding for the next session. */
+export function resetTaskAlerts() {
+  seen.clear();
+  seeded = false;
+  sessionStart = Date.now();
+}
 
 /**
  * enabled: user handles tasks · notify: show toast/sound (owners only get the bell count)
@@ -51,6 +61,7 @@ export function useTaskAlerts({ enabled, notify, userId, seeAll, onNew }) {
   cb.current = onNew;
   const ctxRef = useRef({});
   ctxRef.current = { prefs, notify, userId, seeAll, enabled };
+  const kickRef = useRef(null);
 
   const allowed = (task) => {
     const c = ctxRef.current;
@@ -70,26 +81,48 @@ export function useTaskAlerts({ enabled, notify, userId, seeAll, onNew }) {
     if ((fresh || task.repeat || task.reassigned) && allowed(task)) cb.current?.([task]);
   });
 
+  // the socket (re)connected: catch up immediately instead of waiting for the next poll
+  useRealtime("hello", () => kickRef.current?.());
+
   useEffect(() => {
     if (!enabled) return undefined;
     let stop = false;
+    let busy = false;
     const tick = async () => {
-      if (document.visibilityState !== "visible") return;
+      if (stop || busy || document.visibilityState !== "visible") return;
+      busy = true;
       try {
         const d = await get("/tasks");
         if (stop) return;
         setCount(d.tasks.filter((x) => x.state !== "ACKNOWLEDGED").length);
         const ids = d.tasks.map((x) => String(x.id));
-        if (!seeded) { ids.forEach((id) => seen.add(id)); seeded = true; return; }
+        if (!seeded) {
+          seeded = true;
+          // seed what existed before the app opened; anything newer is a real request (the socket may still connect)
+          const missed = d.tasks.filter((x) => GUEST_TYPES.includes(x.type)
+            && !seen.has(String(x.id)) && Date.parse(x.created_at) > sessionStart);
+          ids.forEach((id) => seen.add(id));
+          const show = missed.filter(allowed);
+          if (show.length) cb.current?.(show);
+          return;
+        }
         const fresh = d.tasks.filter((x) => GUEST_TYPES.includes(x.type) && !seen.has(String(x.id)));
         ids.forEach((id) => seen.add(id));
         const show = fresh.filter(allowed);
         if (show.length) cb.current?.(show);
-      } catch { /* offline or signed out: try again next tick */ }
+      } catch { /* offline or signed out: try again next tick */ } finally { busy = false; }
     };
+    kickRef.current = tick;
+    const onVisible = () => { if (document.visibilityState === "visible") tick(); };
+    document.addEventListener("visibilitychange", onVisible);
     tick();
-    const iv = setInterval(tick, live ? 30000 : 8000);
-    return () => { stop = true; clearInterval(iv); };
+    const iv = setInterval(tick, live ? 10000 : 8000);
+    return () => {
+      stop = true;
+      kickRef.current = null;
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(iv);
+    };
   }, [enabled, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return count;
