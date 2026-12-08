@@ -51,6 +51,8 @@ function Guest() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [cart, setCart] = useState(() => JSON.parse(localStorage.getItem(`rnx_cart_${qr}`) || "[]"));
   const [sheet, setSheet] = useState(null); // { m, st, edit?: index }
+  const sheetRef = useRef(null); // read inside closeSheet so its identity stays stable while typing
+  sheetRef.current = sheet;
   const [attempted, setAttempted] = useState(false);
   const [placed, setPlaced] = useState(null);
   const [orderNote, setOrderNote] = useState("");
@@ -136,10 +138,10 @@ function Guest() {
     navigate(withSearch((sp) => sp.set("item", m.id)));
   };
   const closeSheet = useCallback(() => {
-    if (sheet?.edit !== undefined) { setSheet(null); return; }
+    if (sheetRef.current?.edit !== undefined) { setSheet(null); return; }
     if (pushedItem.current) { pushedItem.current = false; navigate(-1); }
     else { setSheet(null); navigate(withSearch((sp) => sp.delete("item")), { replace: true }); }
-  }, [sheet, navigate, loc.search, loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [navigate, loc.search, loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- derived ---- */
   const cartN = cart.reduce((a, l) => a + l.qty, 0);

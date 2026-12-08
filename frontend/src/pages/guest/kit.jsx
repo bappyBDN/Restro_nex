@@ -64,6 +64,10 @@ export function Sheet({ open, onClose, label, children, footer, tall = false, cl
   const scrim = useRef(null);
   const returnFocus = useRef(null);
   const drag = useRef(null);
+  // Keep the latest close handler without re-running the focus/key effect on every content update
+  // (typing in a textarea re-renders the parent and used to give `onClose` a new identity each keystroke).
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (open) {
@@ -88,9 +92,14 @@ export function Sheet({ open, onClose, label, children, footer, tall = false, cl
   useEffect(() => {
     if (!open || !mounted) return undefined;
     const el = panel.current;
-    const t = setTimeout(() => (el?.querySelector("[data-autofocus]") || el)?.focus({ preventScroll: true }), 60);
+    // Initial focus only when the sheet opens. Never steal focus from a field the user is already using,
+    // and never re-focus when `children` changes (e.g. every keystroke in Special instructions).
+    const active = document.activeElement;
+    const t = el && !el.contains(active)
+      ? setTimeout(() => (el.querySelector("[data-autofocus]") || el)?.focus({ preventScroll: true }), 60)
+      : null;
     const key = (e) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+      if (e.key === "Escape") { e.stopPropagation(); onCloseRef.current?.(); }
       if (e.key === "Tab" && el) {
         const f = [...el.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null);
         if (!f.length) return;
@@ -99,8 +108,8 @@ export function Sheet({ open, onClose, label, children, footer, tall = false, cl
       }
     };
     document.addEventListener("keydown", key);
-    return () => { clearTimeout(t); document.removeEventListener("keydown", key); };
-  }, [open, mounted, onClose]);
+    return () => { if (t) clearTimeout(t); document.removeEventListener("keydown", key); };
+  }, [open, mounted]); // eslint-disable-line react-hooks/exhaustive-deps -- onClose lives in onCloseRef
 
   /* drag to dismiss — element transform set directly, no state churn while dragging */
   const onPointerDown = (e) => {
