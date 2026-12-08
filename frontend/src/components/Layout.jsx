@@ -4,10 +4,10 @@ import { useAuth } from "../lib/auth";
 import { useLang } from "../lib/i18n";
 import { Icon, PageSkeleton, useNow, useToast } from "./ui";
 import { soundOn, useTaskAlerts } from "./TaskAlerts";
-import { getToken } from "../lib/api";
-import { alertedOrders, connect, disconnect, useAlertPrefs, useRealtime } from "../lib/realtime";
+import { get, getToken } from "../lib/api";
+import { alertedOrders, connect, currentPrefs, disconnect, useAlertPrefs, useRealtime } from "../lib/realtime";
 import { installUnlock, playAlert } from "../lib/alertSound";
-import { SoundGate, SoundMenu } from "./SoundControl";
+import { SoundBanner, SoundGate, SoundMenu } from "./SoundControl";
 
 /* Navigation. `k` is the route key used by App.jsx (/app/<k>) and `p` the permissions that unlock it —
    both are unchanged from the original; only grouping, order and labels are presentation. */
@@ -98,6 +98,7 @@ export default function Layout() {
   const location = useLocation();
   const menuButton = useRef(null);
   const sidebar = useRef(null);
+  const startedAt = useRef(Date.now()); // this sign-in session, for reconnect catch-up (no old alerts replayed)
 
   const items = visibleNav(canAny, me.role.key);
   const toast = useToast();
@@ -125,6 +126,23 @@ export default function Layout() {
     const where = o.table ? t("table_n", { t: o.table }) : o.guest_label || t(`ch_${o.channel}`);
     toast(`${t("kds_new_order")} · ${where} · #${String(o.public_no).slice(-4)} · ${t("kds_items_n", { n: o.items })}`, "warn");
     if (soundOn()) playAlert("kitchen");
+  });
+  // Socket (re)connected after a drop/sleep: fetch the kitchen board once so tickets created while we were away still
+  // ring. Tickets that predate this sign-in are skipped, and shared `alertedOrders` prevents a double ring.
+  useRealtime("hello", () => {
+    if (!kitchenEars) return;
+    get("/kitchen").then((d) => {
+      const fresh = (d.tickets || []).filter((tk) => tk.lane === "new"
+        && !alertedOrders.has(String(tk.order_id))
+        && (!tk.placed_at || Date.parse(tk.placed_at) > startedAt.current));
+      fresh.forEach((tk) => alertedOrders.add(String(tk.order_id)));
+      if (!fresh.length || (currentPrefs() && currentPrefs().kitchen === false)) return;
+      const tk = fresh[0];
+      const where = tk.table ? t("table_n", { t: tk.table }) : tk.guest_label || t(`ch_${tk.channel}`);
+      toast(`${t("kds_new_order")} · ${where} · #${String(tk.public_no).slice(-4)} · ${t("kds_items_n", { n: tk.items?.length ?? 0 })}`
+        + `${fresh.length > 1 ? ` +${fresh.length - 1}` : ""}`, "warn");
+      if (soundOn()) playAlert("kitchen");
+    }).catch(() => { /* offline: the kitchen poll still catches up */ });
   });
   // one real-time connection per signed-in staff member (alerts, kitchen tickets, manager switches)
   useEffect(() => { connect(getToken()); return () => disconnect(); }, [me.user.id]);
@@ -239,6 +257,7 @@ export default function Layout() {
           </span>
         </header>
         {!online && <div className="banner off" role="alert">{t("offline_banner")}</div>}
+        {alertUser && !frontline && <SoundBanner />}
         <main className="content"><div className="page"><Suspense fallback={<PageSkeleton />}><Outlet /></Suspense></div></main>
         {frontline && <SoundGate />}
         {mobile && !focus && (

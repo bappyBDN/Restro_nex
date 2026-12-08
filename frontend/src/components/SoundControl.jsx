@@ -3,6 +3,42 @@ import { useLang } from "../lib/i18n";
 import { playAlert, unlockNow, useSoundSettings, useSoundUnlocked } from "../lib/alertSound";
 import { Icon, Switch } from "./ui";
 
+/* "Not now" hides the sound prompt for 10 minutes, then it comes back (a permanently hidden prompt is how devices
+   end up silently missing alerts). The old permanent key is migrated once. */
+const SKIP_UNTIL = "rnx_sound_gate_until";
+const SKIP_MS = 10 * 60 * 1000;
+const LEGACY_SKIP = "rnx_sound_gate";
+
+function gateSkipped() {
+  try {
+    let until = Number(sessionStorage.getItem(SKIP_UNTIL) || 0);
+    if (!until && sessionStorage.getItem(LEGACY_SKIP) === "skip") {
+      until = Date.now() + SKIP_MS;
+      sessionStorage.setItem(SKIP_UNTIL, String(until));
+      sessionStorage.removeItem(LEGACY_SKIP);
+    }
+    return until > Date.now();
+  } catch { return false; }
+}
+
+export function skipGate() {
+  try {
+    sessionStorage.setItem(SKIP_UNTIL, String(Date.now() + SKIP_MS));
+    sessionStorage.removeItem(LEGACY_SKIP);
+  } catch { /* storage blocked: prompt simply returns on the next render */ }
+}
+
+function useGateSkipped() {
+  const [skipped, setSkipped] = useState(gateSkipped);
+  useEffect(() => {
+    if (!skipped) return undefined;
+    const until = Number(sessionStorage.getItem(SKIP_UNTIL) || 0);
+    const t = setTimeout(() => setSkipped(gateSkipped()), Math.max(0, until - Date.now()) + 100);
+    return () => clearTimeout(t);
+  }, [skipped]);
+  return [skipped, setSkipped];
+}
+
 /** On/off, volume and test buttons for this device's alert sound. Used in the header popover and in Settings. */
 export function SoundSettingsPanel({ compact = false }) {
   const { t } = useLang();
@@ -71,7 +107,7 @@ export function SoundGate() {
   const { t } = useLang();
   const ready = useSoundUnlocked();
   const [s] = useSoundSettings();
-  const [skipped, setSkipped] = useState(() => sessionStorage.getItem("rnx_sound_gate") === "skip");
+  const [skipped, setSkipped] = useGateSkipped();
   if (ready || skipped || !s.enabled) return null;
   return (
     <div className="sound-gate" role="dialog" aria-modal="true" aria-labelledby="sound-gate-t" onClick={() => unlockNow()}>
@@ -82,10 +118,29 @@ export function SoundGate() {
         <button type="button" className="btn primary lg" autoFocus onClick={async () => { await unlockNow(); playAlert("kitchen", { force: true }); }}>
           {t("gate_btn")}
         </button>
-        <button type="button" className="btn ghost sm" onClick={(e) => { e.stopPropagation(); sessionStorage.setItem("rnx_sound_gate", "skip"); setSkipped(true); }}>
+        <button type="button" className="btn ghost sm" onClick={(e) => { e.stopPropagation(); skipGate(); setSkipped(true); }}>
           {t("gate_skip")}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Owners and managers: a non-blocking banner instead of the full-screen gate, so the dashboard stays usable. */
+export function SoundBanner() {
+  const { t } = useLang();
+  const ready = useSoundUnlocked();
+  const [s] = useSoundSettings();
+  const [skipped, setSkipped] = useGateSkipped();
+  if (ready || skipped || !s.enabled) return null;
+  return (
+    <div className="banner sound-banner" role="status">
+      <Icon k="bell" s={16} />
+      <span className="sp">{t("snd_banner")}</span>
+      <button type="button" className="btn sm" onClick={async () => { await unlockNow(); playAlert("service", { force: true }); }}>
+        {t("snd_banner_btn")}
+      </button>
+      <button type="button" className="btn ghost sm" onClick={() => { skipGate(); setSkipped(true); }}>{t("snd_banner_later")}</button>
     </div>
   );
 }

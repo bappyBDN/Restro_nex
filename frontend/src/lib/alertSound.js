@@ -7,7 +7,10 @@
 
    Browser autoplay rules: audio may only start after the user has interacted with the page. The first tap, click or
    key press anywhere unlocks the AudioContext (`installUnlock`), after which alerts play with no further interaction.
-   `useSoundUnlocked()` lets the UI show an "enable sound" hint until that happens. */
+   The gesture listeners are re-armed whenever the browser suspends or interrupts audio (screen sleep, another app,
+   iOS Safari), so sound recovers without a reload. Alerts that arrive while audio is still locked are queued and
+   replayed on the next tap instead of being lost. `useSoundUnlocked()` / `useSoundDiagnostics()` let the UI show
+   the current state. */
 import { useEffect, useState } from "react";
 
 const FILES = {
@@ -15,6 +18,8 @@ const FILES = {
   kitchen: ["/sounds/kitchen-order.mp3", "/sounds/kitchen-order.wav"],
 };
 const MIN_SECONDS = { service: 3, kitchen: 0 };
+const MIN_GAP = 2500; // same kind of alert rung again sooner than this is queued, never dropped
+const QUEUE_MAX = 4;
 
 /* Per-device sound settings (each tablet/phone has its own speaker): on/off + volume 0–100. */
 const SETTINGS_KEY = "rnx_alert_sound";
@@ -55,7 +60,18 @@ let master = null;
 const buffers = {};
 const loading = {};
 const listeners = new Set();
-let lastPlay = { service: 0, kitchen: 0 };
+const lastPlay = { service: 0, kitchen: 0 };
+let lastKind = null;
+let lastPlayAt = 0;
+let blockedSince = 0;
+const pending = new Set(); // kinds that arrived while audio was locked — replayed on the next tap
+const queue = []; // overlapping alerts of the same kind — played after the current one
+let drainTimer = null;
+let unlockedLoggedAt = 0;
+
+const GESTURES = ["pointerdown", "keydown", "touchstart", "click"];
+let armed = false;
+let installs = 0;
 
 function audioCtx() {
   if (!ctx) {
@@ -68,12 +84,62 @@ function audioCtx() {
     master = ctx.createGain();
     master.gain.value = gainFor(settings.volume);
     master.connect(comp).connect(ctx.destination);
-    ctx.onstatechange = () => listeners.forEach((fn) => fn(isUnlocked()));
+    ctx.onstatechange = () => {
+      const on = isUnlocked();
+      console.debug("[alerts] audio state:", ctx.state);
+      listeners.forEach((fn) => fn(on));
+      if (on) unlockComplete();
+      else arm(); // suspended/interrupted again (sleep, another app, iOS): listen for the next tap
+    };
   }
   return ctx;
 }
 
 export const isUnlocked = () => !!ctx && ctx.state === "running";
+
+function silentTick(c) {
+  try {
+    const b = c.createBuffer(1, 1, 22050);
+    const s = c.createBufferSource();
+    s.buffer = b; s.connect(c.destination); s.start(0);
+  } catch { /* ignored */ }
+}
+
+function arm() {
+  if (armed || typeof window === "undefined") return;
+  armed = true;
+  GESTURES.forEach((e) => window.addEventListener(e, unlockGesture, true));
+}
+
+function disarm() {
+  if (!armed || typeof window === "undefined") return;
+  armed = false;
+  GESTURES.forEach((e) => window.removeEventListener(e, unlockGesture, true));
+}
+
+function unlockGesture() {
+  const c = audioCtx();
+  if (!c) return;
+  load("service"); load("kitchen");
+  if (c.state === "running") { silentTick(c); unlockComplete(); return; }
+  c.resume().then(() => {
+    if (c.state === "running") { silentTick(c); unlockComplete(); }
+    else arm();
+  }).catch(() => arm());
+}
+
+function unlockComplete() {
+  disarm();
+  blockedSince = 0;
+  const now = performance.now();
+  if (now - unlockedLoggedAt > 1000) {
+    unlockedLoggedAt = now;
+    console.debug("[alerts] audio unlocked");
+  }
+  const kinds = [...pending];
+  pending.clear();
+  kinds.forEach((k) => { if (settings.enabled) { console.debug("[alerts] replaying", k, "after unlock"); playNow(k); } });
+}
 
 async function load(kind) {
   if (buffers[kind] !== undefined) return buffers[kind];
@@ -95,36 +161,42 @@ async function load(kind) {
   return loading[kind];
 }
 
-/** Call once at app start: the first user gesture unlocks audio and preloads the sounds. */
+/** Call once at app start: the first gesture unlocks audio and preloads the sounds.
+    Safe to call more than once (React StrictMode); the listeners stay armed until audio really runs. */
 export function installUnlock() {
-  const unlock = () => {
-    const c = audioCtx();
-    if (!c) return;
-    if (c.state !== "running") c.resume().catch(() => {});
-    // a silent tick inside the gesture satisfies Safari/iOS
-    const b = c.createBuffer(1, 1, 22050); const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0);
-    load("service"); load("kitchen");
-    if (c.state === "running") remove();
-  };
-  const events = ["pointerdown", "keydown", "touchstart", "click"];
-  const remove = () => events.forEach((e) => window.removeEventListener(e, unlock, true));
-  events.forEach((e) => window.addEventListener(e, unlock, true));
-  // after signing in (no page reload) the browser already counts the page as interacted with: start right away
+  installs += 1;
+  arm();
   const c = audioCtx();
-  if (c && c.state !== "running") c.resume().then(() => { if (c.state === "running") { load("service"); load("kitchen"); remove(); } }).catch(() => {});
-  // phones/tablets suspend audio when the screen sleeps or another app takes over: wake it when the page is back
-  const wake = () => { if (document.visibilityState === "visible" && ctx && ctx.state !== "running") ctx.resume().catch(() => {}); };
-  document.addEventListener("visibilitychange", wake);
-  return () => { remove(); document.removeEventListener("visibilitychange", wake); };
+  if (c) {
+    if (c.state === "running") unlockComplete();
+    else c.resume().then(() => { if (c.state === "running") { load("service"); load("kitchen"); unlockComplete(); } }).catch(() => { arm(); });
+  }
+  return () => {
+    installs = Math.max(0, installs - 1);
+    if (!installs && !isUnlocked()) disarm();
+  };
 }
 
-/** Ask for audio right now (use inside a click handler, e.g. an "Enable sound" button). */
-export async function unlockNow() {
+/** Ask for audio right now (use inside a click handler, e.g. an "Enable sound" button).
+    `replay` controls whether alerts queued while locked ring as soon as the context starts. */
+export async function unlockNow({ replay = true } = {}) {
   const c = audioCtx();
   if (!c) return false;
   try { await c.resume(); } catch { /* ignored */ }
+  if (c.state !== "running") {
+    blockedSince = blockedSince || Date.now();
+    arm();
+    return false;
+  }
+  silentTick(c);
   load("service"); load("kitchen");
-  return isUnlocked();
+  if (replay) unlockComplete();
+  else {
+    disarm();
+    blockedSince = 0;
+    if (performance.now() - unlockedLoggedAt > 1000) { unlockedLoggedAt = performance.now(); console.debug("[alerts] audio unlocked"); }
+  }
+  return true;
 }
 
 function synth(kind, seconds) {
@@ -148,18 +220,23 @@ function synth(kind, seconds) {
   }
 }
 
-/** Play an alert. kind: "service" (≥3 s) | "kitchen". Overlapping alerts of the same kind within 2.5 s are merged.
-    Respects this device's on/off switch unless `force` (test buttons). */
-export async function playAlert(kind = "service", { force = false } = {}) {
-  if (!force && !settings.enabled) return false;
+/* Play one alert now (no gap check). Queues it if the browser still blocks audio. */
+async function playNow(kind) {
   const c = audioCtx();
   if (!c) return false;
   if (c.state !== "running") { try { await c.resume(); } catch { /* still locked */ } }
-  if (c.state !== "running") return false;
-  const now = performance.now();
-  if (!force && now - lastPlay[kind] < 2500) return true;
-  lastPlay[kind] = now;
+  if (c.state !== "running") {
+    pending.add(kind);
+    blockedSince = blockedSince || Date.now();
+    arm();
+    console.debug("[alerts] audio blocked — queued", kind, "for next tap");
+    return false;
+  }
+  lastPlay[kind] = performance.now();
+  lastKind = kind;
+  lastPlayAt = Date.now();
   try { navigator.vibrate?.(kind === "service" ? [400, 120, 400, 120, 400] : [200, 80, 200]); } catch { /* not supported */ }
+  console.debug("[alerts] play", kind);
   const buf = await load(kind);
   const min = MIN_SECONDS[kind];
   if (!buf) { synth(kind, Math.max(min, 3)); return true; }
@@ -168,6 +245,69 @@ export async function playAlert(kind = "service", { force = false } = {}) {
   if (buf.duration < min) { src.loop = true; src.connect(master); src.start(); src.stop(c.currentTime + min); }
   else { src.connect(master); src.start(); }
   return true;
+}
+
+function scheduleDrain() {
+  if (drainTimer || !queue.length) return;
+  const kind = queue[0];
+  const wait = Math.max(0, MIN_GAP - (performance.now() - lastPlay[kind]));
+  drainTimer = setTimeout(() => {
+    drainTimer = null;
+    const k = queue.shift();
+    if (!k) return;
+    if (!settings.enabled) { scheduleDrain(); return; }
+    playNow(k).then(() => scheduleDrain(), () => scheduleDrain());
+  }, wait);
+}
+
+/** Play an alert. kind: "service" (≥3 s) | "kitchen".
+    While audio is still locked the alert is queued and replayed on the next tap (never silently lost).
+    A second alert of the same kind while one is ringing is queued (up to 4) rather than dropped.
+    Respects this device's on/off switch unless `force` (test buttons). */
+export async function playAlert(kind = "service", { force = false } = {}) {
+  const k = kind === "kitchen" ? "kitchen" : "service";
+  if (!force && !settings.enabled) return false;
+  if (force) return playNow(k);
+  const c = audioCtx();
+  if (!c || c.state !== "running") return playNow(k); // playNow queues and arms the unlock listeners
+  if (performance.now() - lastPlay[k] < MIN_GAP) {
+    if (queue.length < QUEUE_MAX) {
+      queue.push(k);
+      scheduleDrain();
+      console.debug("[alerts] queued overlapping", k);
+    } else {
+      console.debug("[alerts] alert queue full — merged", k);
+    }
+    return true;
+  }
+  return playNow(k);
+}
+
+/** Diagnostics for Settings › Alerts & sounds (and for QA: values appear in console.debug lines). */
+export function getSoundDiagnostics() {
+  return {
+    state: ctx ? ctx.state : "none",
+    unlocked: isUnlocked(),
+    enabled: settings.enabled,
+    volume: settings.volume,
+    lastKind,
+    lastPlayAt: lastPlayAt || null,
+    pending: [...pending],
+    queued: queue.length,
+    blockedSince: blockedSince || null,
+  };
+}
+
+/** Same as `useSoundUnlocked`, plus audio state, last alert and queued counts; re-renders on changes. */
+export function useSoundDiagnostics(interval = 1000) {
+  const [d, setD] = useState(getSoundDiagnostics);
+  useEffect(() => {
+    const on = () => setD(getSoundDiagnostics());
+    listeners.add(on);
+    const iv = setInterval(on, interval);
+    return () => { listeners.delete(on); clearInterval(iv); };
+  }, [interval]);
+  return d;
 }
 
 /** True once the browser allows sound; re-renders when that changes. */
@@ -180,4 +320,15 @@ export function useSoundUnlocked() {
     return () => { listeners.delete(fn); clearInterval(iv); };
   }, []);
   return on;
+}
+
+// phones/tablets suspend audio when the screen sleeps or another app takes over: wake it when the page is back
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !ctx || ctx.state === "running") return;
+    ctx.resume().then(() => {
+      if (ctx && ctx.state === "running") { load("service"); load("kitchen"); unlockComplete(); }
+      else arm();
+    }).catch(() => arm());
+  });
 }
