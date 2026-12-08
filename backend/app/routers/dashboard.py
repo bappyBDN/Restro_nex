@@ -6,7 +6,7 @@ from sqlalchemy import Date, cast, extract, func, literal_column, select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.deps import Actor, require, require_any
+from app.core.deps import Actor, ApiError, require, require_any
 from app.core.utils import business_day, day_bounds, now_utc
 from app.models import (
     Customer, DiningTable, Expense, Ingredient, Invoice, InvoiceLine, LoyaltyEntry, MenuCategory, MenuItem, Order,
@@ -39,13 +39,15 @@ def daily_series(db: Session, actor: Actor, start: date, end: date) -> list[dict
     s, _ = day_bounds(start)
     e, _ = day_bounds(end)
     rows = db.execute(select(cast(local(Invoice.finalized_at), Date).label("d"), func.count(),
-                             func.sum(Invoice.subtotal_paisa - Invoice.discount_paisa), func.sum(Invoice.total_paisa))
+                             func.sum(Invoice.subtotal_paisa - Invoice.discount_paisa), func.sum(Invoice.total_paisa),
+                             func.sum(Invoice.cogs_paisa))
                       .where(*_base(actor, s, e)).group_by("d")).all()
-    by = {r[0]: (int(r[1]), int(r[2] or 0), int(r[3] or 0)) for r in rows}
+    by = {r[0]: (int(r[1]), int(r[2] or 0), int(r[3] or 0), int(r[4] or 0)) for r in rows}
     out, d = [], start
     while d < end:
-        n, net, tot = by.get(d, (0, 0, 0))
-        out.append({"date": d.isoformat(), "orders": n, "net_paisa": net, "total_paisa": tot, "weekday": d.strftime("%a")})
+        n, net, tot, cogs = by.get(d, (0, 0, 0, 0))
+        out.append({"date": d.isoformat(), "orders": n, "net_paisa": net, "total_paisa": tot, "cogs_paisa": cogs,
+                    "gross_profit_paisa": net - cogs, "weekday": d.strftime("%a")})
         d += timedelta(days=1)
     return out
 
@@ -201,6 +203,16 @@ def overview(actor: Actor = Depends(require("dashboard.view")), db: Session = De
     }
 
 
+MAX_CUSTOM_DAYS = 366  # hard cap so one report query can never scan years of invoices
+
+
+def _range_date(value: str | None, label: str) -> date:
+    try:
+        return date.fromisoformat(value or "")
+    except ValueError:
+        raise ApiError(422, "VALIDATION_FAILED", f"{label} must be a date in YYYY-MM-DD format") from None
+
+
 def period_bounds(period: str, start: str | None, end: str | None) -> tuple[date, date]:
     today = business_day()
     if period == "today":
@@ -209,15 +221,22 @@ def period_bounds(period: str, start: str | None, end: str | None) -> tuple[date
         return today - timedelta(days=1), today
     if period == "7d":
         return today - timedelta(days=6), today + timedelta(days=1)
+    if period == "90d":
+        return today - timedelta(days=89), today + timedelta(days=1)
     if period == "month":
         return today.replace(day=1), today + timedelta(days=1)
     if period == "last_month":
         first = today.replace(day=1)
         prev = (first - timedelta(days=1)).replace(day=1)
         return prev, first
-    if period == "custom" and start and end:
-        a, b = date.fromisoformat(start), date.fromisoformat(end)
-        return min(a, b), max(a, b) + timedelta(days=1)
+    if period == "custom":
+        if not start or not end:
+            raise ApiError(422, "VALIDATION_FAILED", "Custom range needs both a start and an end date")
+        a, b = _range_date(start, "Start date"), _range_date(end, "End date")
+        a, b = min(a, b), max(a, b)
+        if (b - a).days + 1 > MAX_CUSTOM_DAYS:
+            raise ApiError(422, "VALIDATION_FAILED", f"Choose a range of {MAX_CUSTOM_DAYS} days or fewer")
+        return a, b + timedelta(days=1)
     return today - timedelta(days=29), today + timedelta(days=1)
 
 
@@ -258,8 +277,8 @@ def sales(period: str = Query("30d"), start: str | None = None, end: str | None 
                  "best_day": best},
         "daily": series, "hourly": hourly(db, actor, s, e), "weekday": wk, "payments": payment_mix(db, actor, s, e),
         "categories": by_category(db, actor, s, e), "channels": by_channel(db, actor, s, e),
-        "top_items": top_items(db, actor, s, e, 10),
-        "bottom_items": least_items(db, actor, s, e, 10),
+        "top_items": top_items(db, actor, s, e, 5),
+        "bottom_items": least_items(db, actor, s, e, 5),
     }
 
 
